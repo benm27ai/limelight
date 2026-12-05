@@ -27,6 +27,7 @@ PLAY_NUDGE_AFTER = 2.0  # the speaker took the song but has not started: nudge i
 PLAY_NUDGE_EVERY = 3.0  # ...and again this often until it plays or times out
 UNCERTAIN_WIDTH = 0.35  # hold early cues until the lock is narrower than this (s)
 UNCERTAIN_MAX = 1.5  # ...or until this long after the song started playing
+PAUSE_TIMEOUT = 3.0  # longest wait for the speaker to finish pausing before unmuting
 SEEK_TIMEOUT = 3.0  # wait for the speaker to reach the seek target
 SEEK_POLL = 0.1
 FRESH_POLL = 0.02
@@ -195,6 +196,25 @@ class Engine:
         if getattr(self, "_muted", False):
             await self._set_mute(False)
 
+    async def _pause_then_unmute(self) -> None:
+        """Pause the speaker, wait for that, then undo our mute.
+
+        Unmuting first could let a moment of the muted song be heard before
+        the pause lands.
+        """
+        if self._speaker:
+            try:
+                async with asyncio.timeout(PAUSE_TIMEOUT):
+                    await self._call(
+                        "media_player",
+                        "media_pause",
+                        {"entity_id": self._speaker},
+                        blocking=True,
+                    )
+            except TimeoutError:
+                _LOGGER.warning("Speaker %s did not confirm the pause", self._speaker)
+        await self._unmute_if_muted()
+
     def _spawn(self, coro: Awaitable[None], name: str) -> asyncio.Task:
         task = self.hass.async_create_background_task(coro, f"limelight {name}")
         self._bg.add(task)
@@ -213,12 +233,13 @@ class Engine:
             await self._cancel_task(task)
         self._bg.clear()
 
-    async def _cancel_run(self) -> None:
+    async def _cancel_run(self, unmute: bool = True) -> None:
         task = self._task
         self._task = None
         await self._cancel_task(task)
         await self._cancel_bg()
-        await self._unmute_if_muted()
+        if unmute:
+            await self._unmute_if_muted()
 
     def _speaker_snapshot(self, entity_id: str) -> dict[str, Any]:
         state = self.hass.states.get(entity_id)
@@ -480,7 +501,8 @@ class Engine:
         if mid_song:
             await self._set_mute(True)
         if not await self._play_and_wait_fresh(speaker, uri, SPEAKER_TIMEOUT):
-            await self._unmute_if_muted()
+            # It was asked to play several times: stop it starting later on its own.
+            await self._pause_then_unmute()
             raise _ShowFailure("The speaker did not start playing.")
         # Old observations must not leak into the new lock.
         self._lock = PositionLock()
@@ -731,9 +753,11 @@ class Engine:
 
     async def async_stop(self, house_lights: bool = True) -> None:
         was_idle = self._state == "idle"
-        await self._cancel_run()
-        if not was_idle and self._speaker:
-            await self._call("media_player", "media_pause", {"entity_id": self._speaker})
+        await self._cancel_run(unmute=False)
+        if was_idle:
+            await self._unmute_if_muted()
+        else:
+            await self._pause_then_unmute()
         if house_lights:
             await self._restore_lights()
         self._final_t = None

@@ -3,6 +3,11 @@
 import { mountApp } from './app/main.js';
 import { createHaApi } from './app/hass-api.js';
 
+// Home Assistant loads this file as limelight-panel.js?v=<the version it is running>.
+const SERVER_VERSION = (() => {
+  try { return new URL(import.meta.url).searchParams.get('v'); } catch { return null; }
+})();
+
 if (!customElements.get('limelight-panel')) {
   class LimelightPanel extends HTMLElement {
     constructor() {
@@ -49,7 +54,7 @@ if (!customElements.get('limelight-panel')) {
 
     _mount() {
       if (this._app || !this._hass || !this.isConnected) return;
-      this._app = mountApp(this._shadow, { api: this._api });
+      this._app = mountApp(this._shadow, { api: this._api, serverVersion: SERVER_VERSION });
     }
   }
   customElements.define('limelight-panel', LimelightPanel);

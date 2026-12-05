@@ -57,6 +57,7 @@ class Rig:
         self.stuck_plays = 0  # this many play_media calls load the song but stay paused
         self.play_delay = 0.0
         self.silent_play = False
+        self.pause_hangs = False  # media_pause never finishes, like an unreachable speaker
         self.source_cls = FakeSource
         self.duration = None
         self.timeline = []  # (loop time, domain, service, data)
@@ -110,6 +111,8 @@ class Rig:
         self.s0 = self.hass.loop.time() - float(call.data["seek_position"])
 
     async def _media_pause(self, call):
+        if self.pause_hangs:
+            await asyncio.sleep(30)
         self.hass.states.async_set(self.speaker, "paused")
 
     async def _volume_set(self, call):
@@ -682,6 +685,43 @@ async def test_stop_while_muted_unmutes(hass, rig, monkeypatch):
     await asyncio.sleep(0.1)
     await rig.engine.async_stop()
     await hass.async_block_till_done()
+    mutes = rig.calls("media_player", "volume_mute")
+    assert [m["is_volume_muted"] for m in mutes] == [True, False]
+    # The pause goes first, so no moment of the muted song can be heard.
+    assert _speaker_tail(rig) == ["media_pause", "volume_mute"]
+
+
+def _speaker_tail(rig):
+    """The last pause and mute calls, in order, ignoring play retries."""
+    names = [svc for _, dom, svc, _ in rig.timeline
+             if dom == "media_player" and svc in ("media_pause", "volume_mute")]
+    return names[-2:]
+
+
+async def test_speaker_that_never_starts_is_paused_then_unmuted(hass, rig, monkeypatch):
+    """After asking it to play many times, the engine stops a late start, then unmutes."""
+    monkeypatch.setattr(engine_mod, "PLAY_NUDGE_AFTER", 0.1)
+    monkeypatch.setattr(engine_mod, "PLAY_NUDGE_EVERY", 0.1)
+    rig.never_plays = True
+    await save(rig, [seg(0, 0.0, 0.4, in_=30.0)])
+    await rig.engine.async_start("s1", rehearsal=True)
+    await wait_state(rig.engine, "error")
+    await hass.async_block_till_done()
+    mutes = rig.calls("media_player", "volume_mute")
+    assert [m["is_volume_muted"] for m in mutes] == [True, False]
+    assert _speaker_tail(rig) == ["media_pause", "volume_mute"]
+
+
+async def test_stop_does_not_hang_on_a_speaker_that_never_pauses(hass, rig, monkeypatch):
+    monkeypatch.setattr(engine_mod, "PAUSE_TIMEOUT", 0.2)
+    monkeypatch.setattr(engine_mod, "SPEAKER_TIMEOUT", 2.0)
+    rig.never_plays = True
+    rig.pause_hangs = True
+    await save(rig, [seg(0, 0.0, 0.4, in_=30.0)])
+    await rig.engine.async_start("s1", rehearsal=True)
+    await asyncio.sleep(0.1)
+    await asyncio.wait_for(rig.engine.async_stop(), 2.0)
+    assert rig.engine.state == "idle"
     mutes = rig.calls("media_player", "volume_mute")
     assert [m["is_volume_muted"] for m in mutes] == [True, False]
 

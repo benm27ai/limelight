@@ -1,4 +1,4 @@
-# Limelight 0.2.0 technical contracts
+# Limelight 0.2.1 technical contracts
 
 Read `PLAN.md` first for what Limelight is. This file is the contract every module codes against. If your brief and this file disagree, this file wins; if this file is silent, make the simplest choice and note it in your final report.
 
@@ -21,6 +21,7 @@ limelight-ha/
         analyze.js  roughcut.js
       app/                         DOM code
         ui.js  styles.js  store.js  hass-api.js  mock-hass.js  demo-data.js
+        version.js                 VERSION (equal to const.py and manifest.json) and the top bar's version note
         audio.js  main.js
         views/ shows.js song.js lights.js roughcut.js studio.js timeline.js
                inspector.js stage.js finale.js rehearse.js remote.js
@@ -294,9 +295,9 @@ Start:
 3. If `volume` is set, `media_player.volume_set`.
 4. For each segment in order:
    - If not the first: apply `gapLook` (`blackout` turns every light in `compiled.lights` off with transition 0; `hold` does nothing). State `jumping`.
-   - `media_player.play_media` on the speaker with `media_content_id: uri`, `media_content_type: 'music'`. If `in >= 0.5`: mute first, wait for state `playing`, `media_player.media_seek` to `in`, unmute. Wait up to 15 s for `playing`, else state `error`, restore lights.
+   - `media_player.play_media` on the speaker with `media_content_id: uri`, `media_content_type: 'music'`. If `in >= 0.5`: mute first, wait for state `playing`, `media_player.media_seek` to `in`, unmute. Wait up to 15 s for `playing`, else pause the speaker (it was asked to play several times and could still start late), undo the engine's mute, state `error`, restore lights.
    - If the speaker is not `playing` 2 s after `play_media`, the engine calls `media_player.media_play`, and every 3 s after that alternates between sending `play_media` again and `media_play` (Sonos sometimes loads a song and sits paused when restarted seconds after a stop).
-   - A mute set by the engine is always undone when a run is stopped, fails or is replaced. A speaker found muted at the start of a show is unmuted.
+   - A mute set by the engine is always undone when a run is stopped, fails or is replaced. When the speaker is also being paused (stop, or a song that never started), the engine waits for the pause to finish (at most 3 s) before unmuting, so no moment of the muted song is heard. A speaker found muted at the start of a show is unmuted.
    - Lock (5.5), then play the segment's cues. A cue fires at `t0 + cue.t + (musicOffsetMs + nudge_ms) / 1000` where `t0` is the moment the song position equals `in`.
    - When segment time reaches `dur`, move on.
 5. After the last segment: state `finished`. If the speaker's reported `media_duration` is more than 1 s longer than the segment's `out`, call `media_player.media_pause` so the rest of the song does not play. Lights hold their last state.
@@ -305,7 +306,7 @@ Reveal cues: color = sealed choice's color; in rehearsal, or when nothing is sea
 
 `reveal_now`: stop scheduling, fire every reveal cue in the show immediately, state `finished`. Music keeps playing.
 
-`stop`: cancel, `media_pause`; if `house_lights`, `scene.turn_on` `scene.limelight_before_show` with transition 1. State `idle`.
+`stop`: cancel, `media_pause` (unless already idle) and wait for it, then undo the engine's mute; if `house_lights`, `scene.turn_on` `scene.limelight_before_show` with transition 1. State `idle`.
 
 `from_t`: start inside the show: pick the segment containing `from_t`, seek to `in + local`, skip cues before it except that the most recent cue per entity before `from_t` is fired at once.
 
@@ -499,6 +500,10 @@ ctx.showOnLights(t) -> Promise      // send the state of the show at time t to t
 ctx.compiled() -> Compiled          // compile(state.show), cached per show revision
 ctx.openShow(docOrId, view)  ctx.closeShow()     // used by the shows screen
 ```
+
+### 6.8 Version note
+
+The right end of the top bar shows the editor's version, `v<VERSION>` from `app/version.js`. `limelight-panel.js` reads the version Home Assistant is running from its own `?v=` and passes it to `mountApp(root, {api, serverVersion})` (null in the demo). If the two differ, the note turns amber and adds what to do: "refresh page" when the page is older (Safari kept old files), "restart Home Assistant" when the page is newer (files updated, Home Assistant not restarted). The tooltip says it in full. `tests/test_version.py` checks that `const.py`, `manifest.json` and `app/version.js` agree.
 
 ### 6.6 Look and feel
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "limelight"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 STATIC_URL = "/limelight_static"
 PANEL_URL_PATH = "limelight"

@@ -6,6 +6,7 @@ import { createStore } from './store.js';
 import { createTransport } from './audio.js';
 import { migrate, showDuration } from '../core/model.js';
 import { callsForState } from '../core/live.js';
+import { VERSION, versionNote } from './version.js';
 
 const FONTS_ID = 'limelight-fonts';
 const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@400;500&display=swap';
@@ -42,6 +43,8 @@ const shellStyles = `
 .ll-save[data-state="saving"]::before { background: var(--ll-accent); }
 .ll-save[data-state="dirty"]::before { background: var(--ll-warn); }
 .ll-hist { display: flex; gap: 2px; flex: none; }
+.ll-version { flex: none; margin-left: auto; padding: 3px 9px; border: 1px solid var(--ll-line); border-radius: 999px; font-family: var(--ll-mono); font-size: 12px; color: var(--ll-text-3); white-space: nowrap; cursor: default; }
+.ll-version.is-warn { color: var(--ll-warn); border-color: rgba(255,198,74,.5); }
 .ll-tabs { flex: none; display: flex; gap: 4px; padding: 6px 14px; overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--ll-line); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .ll-tabs::-webkit-scrollbar { display: none; }
 .ll-tab { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ll-text-2); font-weight: 500; cursor: pointer; white-space: nowrap; transition: background .12s, color .12s; position: relative; }
@@ -67,6 +70,8 @@ const shellStyles = `
   .ll-tabs { padding: 6px 10px; }
   .ll-top.is-open .ll-brand-text { display: none; }
   .ll-save-text { display: none; }
+  .ll-version-extra { display: none; }
+  .ll-version { padding: 2px 7px; font-size: 11px; }
   .ll-name { padding: 0 6px; font-size: 16px; }
   .ll-sep { display: none; }
 }
@@ -113,9 +118,10 @@ loadCompile().then((fn) => { compileFn = fn; });
 /**
  * Mount the app into a shadow root.
  * @param {ShadowRoot} root
- * @param {{api: object}} options
+ * @param {{api: object, serverVersion?: string|null}} options
+ *   serverVersion: the Limelight version Home Assistant is running (null in the demo)
  */
-export function mountApp(root, { api }) {
+export function mountApp(root, { api, serverVersion = null }) {
   loadFonts();
   const store = createStore();
   const transport = createTransport(store);
@@ -144,7 +150,11 @@ export function mountApp(root, { api }) {
     onClick: () => store.redo(),
   }, icon('redo'));
   const showBar = h('div', { class: 'll-showbar', hidden: true }, backBtn, nameWrap, saveEl, h('div', { class: 'll-hist' }, undoBtn, redoBtn));
-  const topEl = h('header', { class: 'll-top' }, brand, h('span', { class: 'll-sep' }), showBar);
+  const note = versionNote(VERSION, serverVersion);
+  const versionEl = h('div', {
+    class: `ll-version${note.warn ? ' is-warn' : ''}`, title: note.title,
+  },note.text, note.extra ? h('span', { class: 'll-version-extra' }, ` · ${note.extra}`) : null);
+  const topEl = h('header', { class: 'll-top' }, brand, h('span', { class: 'll-sep' }), showBar, versionEl);
 
   const tabButtons = new Map();
   const tabsEl = h('nav', { class: 'll-tabs', role: 'tablist', hidden: true, attrs: { 'aria-label': 'Steps' } });
