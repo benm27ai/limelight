@@ -4,7 +4,7 @@ Limelight is a light show studio for Home Assistant. You build a show for your o
 
 ## Status
 
-Limelight is version 0.3.0. The version shows in the top right corner of the editor. Most of it has been tested only against a simulated Home Assistant and fake devices. It is in its first debugging pass on a real Home Assistant, Sonos speaker and lights, so expect rough edges. Three things are most likely to need tuning:
+Limelight is version 0.4.0. The version shows in the top right corner of the editor. Most of it has been tested only against a simulated Home Assistant and fake devices. It is in its first debugging pass on a real Home Assistant, Sonos speaker and lights, so expect rough edges. Three things are most likely to need tuning:
 
 - The Sonos position lock, which estimates where the song is. This is the largest unknown.
 - Per-light delay, the "ms early" setting for each light.
@@ -47,6 +47,16 @@ Before building the real show, run a 20-second test show with two or three light
 - Cut points are whole seconds, because that is what Sonos allows.
 - The music offset is set per show. A positive value makes lights fire later. The Remote nudge adjusts timing during a show, is capped at 5 seconds either way, and resets when a show starts.
 - Each light's "ms early" setting, from a flash-against-a-click test, makes that light fire early by that amount.
+
+## Keeping your shows safe
+
+- **Earlier versions.** While you edit, Home Assistant keeps a version of each show every 5 minutes (the last 40). On the Shows screen, the clock button lists them; Restore brings one back, and the version it replaces is kept too.
+- **Download and Import.** The download button saves a show to a file on your computer. Import on the Shows screen loads a file back as a new show. The file has the timeline, lights, markers and song settings, but not the song audio or the sealed answer.
+- **Recently deleted.** A deleted show can be brought back for 30 days, with its sealed answer.
+
+## Two windows at once
+
+Every save says which version of the show it started from. If the show was saved from another window, or from a page left over from an older Limelight, in the meantime, Home Assistant refuses the save instead of overwriting it, and the editor asks whether to load the saved show or keep yours as a separate copy.
 
 ## The sealed answer
 

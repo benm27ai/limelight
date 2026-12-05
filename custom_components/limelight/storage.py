@@ -11,6 +11,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, STORAGE_SEALED, STORAGE_SHOWS, STORAGE_VERSION
+from .history import ShowHistory
 
 
 class LimelightStorage:
@@ -25,6 +26,7 @@ class LimelightStorage:
         self._shows: dict[str, dict[str, Any]] = {}
         self._answers: dict[str, dict[str, Any]] = {}
         self._tokens: dict[str, dict[str, Any]] = {}
+        self.history = ShowHistory(hass)
 
     async def async_load(self) -> None:
         data = await self._shows_store.async_load() or {}
@@ -32,6 +34,11 @@ class LimelightStorage:
         sealed = await self._sealed_store.async_load() or {}
         self._answers = dict(sealed.get("answers") or {})
         self._tokens = dict(sealed.get("tokens") or {})
+        await self.history.async_load()
+        # A deleted show keeps its sealed answer until it can no longer be brought back.
+        purged = [i for i in self.history.purge() if i not in self._shows]
+        if any(self._answers.pop(i, None) for i in purged):
+            await self._save_sealed()
 
     # ----- shows -----
 
@@ -59,13 +66,31 @@ class LimelightStorage:
         compiled = entry.get("compiled") if entry else None
         return compiled if isinstance(compiled, dict) else None
 
+    def rev_of(self, show_id: str) -> int | None:
+        """The stored rev of a show, or None if there is no such show."""
+        record = self._shows.get(show_id)
+        if record is None:
+            return None
+        rev = (record.get("show") or {}).get("rev", 0)
+        return rev if isinstance(rev, int) else 0
+
     async def async_save_show(
-        self, show: dict[str, Any], compiled: dict[str, Any] | None
+        self,
+        show: dict[str, Any],
+        compiled: dict[str, Any] | None,
+        keep_version: bool = False,
     ) -> int:
-        """Store a show. The backend owns ``rev`` and ``updatedAt``."""
+        """Store a show. The backend owns ``rev`` and ``updatedAt``.
+
+        The version being replaced goes into the history (at most one per 5 minutes, or
+        always with ``keep_version``, which a restore uses).
+        """
         show = copy.deepcopy(show)
         show_id = str(show["id"])
         previous = self._shows.get(show_id)
+        if previous:
+            self.history.capture(previous.get("show") or {}, force=keep_version)
+        self.history.undelete(show_id)
         if compiled is None:
             compiled = (previous or {}).get("compiled") or {}
         compiled = copy.deepcopy(compiled)
@@ -80,8 +105,12 @@ class LimelightStorage:
         return rev
 
     async def async_delete_show(self, show_id: str) -> None:
-        self._shows.pop(show_id, None)
-        self._answers.pop(show_id, None)
+        """Delete a show. It stays in the history for 30 days, with its sealed answer,
+        so it can be brought back; its keeper links stop working now."""
+        previous = self._shows.pop(show_id, None)
+        if previous:
+            self.history.capture(previous.get("show") or {}, force=True)
+            self.history.mark_deleted(show_id)
         for token in [t for t, v in self._tokens.items() if v.get("showId") == show_id]:
             del self._tokens[token]
         await self._save_shows()

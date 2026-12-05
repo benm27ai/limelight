@@ -918,10 +918,23 @@
     }
    ]
   },
-  "compiled": null
+  "compiled": null,
+  "base_rev": 1
  },
  {
   "type": "limelight/shows/list"
+ },
+ {
+  "type": "limelight/history/list",
+  "show_id": "sh_fixture"
+ },
+ {
+  "type": "limelight/history/get",
+  "show_id": "sh_fixture",
+  "rev": 1
+ },
+ {
+  "type": "limelight/history/deleted"
  },
  {
   "type": "limelight/shows/get",

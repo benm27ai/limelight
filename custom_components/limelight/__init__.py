@@ -81,6 +81,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data = hass.data.pop(DOMAIN, None)
     if data:
         await data["engine"].async_shutdown()
+        await data["storage"].history.async_flush()
     for service in (SERVICE_START, SERVICE_STOP, SERVICE_REVEAL_NOW, SERVICE_NUDGE):
         hass.services.async_remove(DOMAIN, service)
     flags = hass.data.get(FLAGS_KEY, {})

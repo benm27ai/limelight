@@ -4,7 +4,7 @@ import { h, icon, clear } from './ui.js';
 import { baseStyles } from './styles.js';
 import { createStore } from './store.js';
 import { createTransport } from './audio.js';
-import { migrate, showDuration } from '../core/model.js';
+import { migrate, showDuration, uid } from '../core/model.js';
 import { callsForState } from '../core/live.js';
 import { VERSION, ENGINE_VERSION, versionNote } from './version.js';
 
@@ -193,13 +193,13 @@ export function mountApp(root, { api, serverVersion = null }) {
 
   // -------------------------------------------------------------- confirm
   let openDialog = null;
-  function confirmDialog(message, okLabel = 'OK') {
+  function confirmDialog(message, okLabel = 'OK', cancelLabel = 'Cancel') {
     if (openDialog) openDialog.close(false);
     return new Promise((resolve) => {
       const previous = root.activeElement || null;
       let done = false;
       const okBtn = h('button', { type: 'button', class: 'll-btn ll-btn--primary', onClick: () => close(true) }, okLabel);
-      const cancelBtn = h('button', { type: 'button', class: 'll-btn', onClick: () => close(false) }, 'Cancel');
+      const cancelBtn = h('button', { type: 'button', class: 'll-btn', onClick: () => close(false) }, cancelLabel);
       const dialog = h('div', {
         class: 'll-modal', role: 'alertdialog',
         attrs: { 'aria-modal': 'true', 'aria-describedby': 'll-confirm-msg' },
@@ -281,6 +281,8 @@ export function mountApp(root, { api, serverVersion = null }) {
     await saveNow();
     const doc = typeof source === 'string' ? await api.getShow(source) : source;
     const show = migrate(doc);
+    serverRev = Number.isInteger(doc?.rev) ? doc.rev : 0;
+    conflicted = false;
     transport.pause();
     store.resetHistory();
     store.set({
@@ -303,6 +305,11 @@ export function mountApp(root, { api, serverVersion = null }) {
   let saveTimer = 0;
   let inflight = null;
   let retryTimer = 0;
+  // The rev of the open show as Home Assistant last told this window. It goes with every save,
+  // so a window holding an older copy cannot overwrite newer work. (Not show.rev: undo brings
+  // back older copies of the show that carry older revs.)
+  let serverRev = 0;
+  let conflicted = false; // saving is paused until the user chooses what to keep
 
   function scheduleSave(ms = AUTOSAVE_MS) {
     clearTimeout(saveTimer);
@@ -320,12 +327,13 @@ export function mountApp(root, { api, serverVersion = null }) {
     clearTimeout(retryTimer);
     if (inflight) return inflight.then(() => (store.get().dirty ? saveNow() : undefined));
     const snap = store.get().show;
-    if (!snap || !store.get().dirty) return Promise.resolve();
+    if (!snap || !store.get().dirty || conflicted) return Promise.resolve();
     store.set({ saving: true });
     inflight = (async () => {
       try {
         const compiled = await compileShow(snap);
-        const res = await api.saveShow(snap, compiled);
+        const res = await api.saveShow(snap, compiled, serverRev);
+        if (store.get().show?.id === snap.id) serverRev = res.rev;
         const cur = store.get();
         const stamp = new Date().toISOString();
         for (const doc of new Set([snap, cur.show])) {
@@ -339,6 +347,11 @@ export function mountApp(root, { api, serverVersion = null }) {
         if (!unchanged) scheduleSave();
       } catch (e) {
         store.set({ saving: false });
+        if (e && (e.code === 'conflict' || e.code === 'outdated_editor') && store.get().show?.id === snap.id) {
+          conflicted = true;
+          resolveConflict(e.code);
+          return;
+        }
         toast('Could not save. Limelight will try again.', 'error');
         console.warn('Limelight: save failed', e);
         retryTimer = setTimeout(() => { if (store.get().dirty) saveNow(); }, 5000);
@@ -347,6 +360,35 @@ export function mountApp(root, { api, serverVersion = null }) {
       }
     })();
     return inflight;
+  }
+
+  /** Someone else saved this show since this window loaded it. Nothing is overwritten. */
+  async function resolveConflict(code) {
+    const keepSaved = await confirmDialog(code === 'outdated_editor'
+      ? 'This Limelight page is out of date, so your latest change was not saved. Load the saved show, or keep your version here as a separate copy?'
+      : 'This show was saved from another window since you opened it, so your latest change was not saved. Load the saved show, or keep your version here as a separate copy?',
+    'Load the saved show', 'Keep mine as a copy');
+    if (destroyed) return;
+    const mine = store.get().show;
+    if (!mine) return;
+    if (keepSaved) {
+      store.set({ dirty: false });
+      try { await openShow(mine.id, store.get().route.view); } catch (e) { conflicted = false; toast('Could not load the saved show.', 'error'); console.warn(e); }
+      if (code === 'outdated_editor') toast('Reload this page without the cache (in Safari: Option-Command-R) before editing again.', 'warn');
+      return;
+    }
+    const copy = { ...structuredClone(mine), id: uid('sh'), name: `${mine.name} (my copy)`, rev: 0 };
+    try {
+      const compiled = await compileShow(copy);
+      const res = await api.saveShow(copy, compiled);
+      copy.rev = res.rev;
+      store.set({ dirty: false });
+      await openShow(copy, store.get().route.view);
+      toast(`Your version is saved as "${copy.name}". The other one is unchanged.`, 'ok');
+    } catch (e) {
+      toast('Could not save your copy. Your changes are still on this page.', 'error');
+      console.warn(e);
+    }
   }
 
   disposers.push(store.subscribe((s) => { if (s.dirty && s.show && !inflight) scheduleSave(); }, ['dirty', 'show']));

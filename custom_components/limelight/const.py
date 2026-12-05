@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "limelight"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 STATIC_URL = "/limelight_static"
 PANEL_URL_PATH = "limelight"
@@ -15,6 +15,7 @@ FILE_URI_PREFIX = "limelight-file:"  # compiled song address for a stored file
 
 STORAGE_SHOWS = "limelight.shows"
 STORAGE_SEALED = "limelight.sealed"
+STORAGE_HISTORY = "limelight.history"
 STORAGE_VERSION = 1
 
 SNAPSHOT_SCENE_ID = "limelight_before_show"

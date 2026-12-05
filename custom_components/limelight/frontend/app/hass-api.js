@@ -85,8 +85,17 @@ export function createHaApi() {
 
     listShows: () => need().callWS({ type: 'limelight/shows/list' }),
     getShow: (id) => need().callWS({ type: 'limelight/shows/get', show_id: id }),
-    saveShow: (show, compiled) => need().callWS({ type: 'limelight/shows/save', show, compiled: compiled ?? null }),
+    // baseRev: the rev this window last loaded or saved (omit for a brand-new show).
+    // keepVersion: keep the version being replaced in the history (used by restore).
+    saveShow: (show, compiled, baseRev, { keepVersion = false } = {}) => need().callWS({
+      type: 'limelight/shows/save', show, compiled: compiled ?? null,
+      ...(Number.isInteger(baseRev) ? { base_rev: baseRev } : {}),
+      ...(keepVersion ? { keep_version: true } : {}),
+    }),
     deleteShow: (id) => need().callWS({ type: 'limelight/shows/delete', show_id: id }),
+    historyList: (id) => need().callWS({ type: 'limelight/history/list', show_id: id }),
+    historyGet: (id, rev) => need().callWS({ type: 'limelight/history/get', show_id: id, rev }),
+    historyDeleted: () => need().callWS({ type: 'limelight/history/deleted' }),
 
     engineStart({ showId, rehearsal = false, fromT } = {}) {
       const msg = { type: 'limelight/engine/start', show_id: showId, rehearsal: !!rehearsal };

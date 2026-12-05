@@ -1,4 +1,4 @@
-# Limelight 0.3.0 technical contracts
+# Limelight 0.4.0 technical contracts
 
 Read `PLAN.md` first for what Limelight is. This file is the contract every module codes against. If your brief and this file disagree, this file wins; if this file is silent, make the simplest choice and note it in your final report.
 
@@ -9,7 +9,7 @@ limelight-ha/
   PLAN.md  SPEC.md  README.md  hacs.json
   custom_components/limelight/
     __init__.py  manifest.json  const.py  config_flow.py
-    storage.py  websocket_api.py  engine.py  sync.py  keeper.py  audio.py
+    storage.py  history.py  websocket_api.py  engine.py  sync.py  keeper.py  audio.py
     services.yaml  strings.json  translations/en.json
     frontend/                      served at /limelight_static/
       package.json                 {"type":"module","private":true}
@@ -20,6 +20,7 @@ limelight-ha/
         color.js  effects.js  render.js  compile.js
         analyze.js  roughcut.js
         markers.js                 Home Assistant markers: picks, their calls, warnings
+        transfer.js                show files: download and import
       app/                         DOM code
         ui.js  styles.js  store.js  hass-api.js  mock-hass.js  demo-data.js
         version.js                 VERSION (equal to const.py and manifest.json), ENGINE_VERSION, and the top bar's version note
@@ -234,6 +235,17 @@ pickTouches(pick, states) -> entityId[]
 markerWarnings(show, states|null) -> [{level, fixtureId:null, markerId, t, message}]
 ```
 
+### core/transfer.js
+
+```js
+showFile(show, {appVersion, exportedAt}) -> {format:'limelight-show', formatVersion:1, app, appVersion, exportedAt, show}
+showFileName(show, dateIso?) -> '<name> <yyyy-mm-dd>.limelight.json'
+readShowFile(text, {newId}) -> Show    // migrated, new id, rev 0, name + ' (imported)'; a bare show document also works
+                                       // throws Error with a plain message for anything else or a newer formatVersion
+```
+
+The Shows screen: each show has Open, Earlier versions, Download (a show file), Duplicate and Delete. The header has Import (a show file becomes a new show, never replacing one). Earlier versions lists "Now" and the kept versions with counts; Restore saves that version over the show with `keepVersion`, and each version can be downloaded. Below the shows, Recently deleted offers Bring back (the newest kept version is saved under the same id). Imports, restores and bring-backs are compiled in the editor before saving.
+
 ### core/analyze.js
 
 ```js
@@ -272,6 +284,10 @@ Domain `limelight`. Single config entry, no options. On setup it registers the s
 
 - `limelight.shows` (Store): `{ shows: { <id>: { show, compiled } } }`. The backend treats `show` as opaque JSON apart from `id`, `name`, `rev`, `updatedAt`.
 - `limelight.sealed` (Store, private): `{ answers: { <showId>: { choice:'a'|'b', sealedAt } }, tokens: { <token>: { showId, createdAt, used } } }`.
+- `limelight.history` (Store, `history.py`, written 10 s after a change and when Limelight unloads): `{ shows: { <showId>: { name, deletedAt: string|null, versions: [{ rev, savedAt, name, show }] } }, photos: { <key>: dataURL } }`.
+  - Each save puts the version it replaces into `versions` when that version was saved at least 5 minutes after the newest one kept, or always when the save has `keep_version` (a restore). At most 40 per show, oldest dropped. A stage photo is stored once in `photos` and versions hold `limelight-photo:<key>`.
+  - Deleting a show keeps its current version, sets `deletedAt`, and keeps its sealed answer (its keeper links stop working). Saving a show with that id clears `deletedAt`. 30 days after deletion the history entry and the sealed answer are removed (checked at load).
+  - Show documents never contain the sealed answer, so nothing in the history is secret.
 
 ### 5.2 WebSocket commands
 
@@ -281,8 +297,11 @@ All require an authenticated user. `type` values:
 | --- | --- | --- |
 | `limelight/shows/list` | | `[{id,name,rev,updatedAt}]` |
 | `limelight/shows/get` | `show_id` | the show document |
-| `limelight/shows/save` | `show`, `compiled` (may be null: keeps the stored cue list) | `{rev}`. Backend sets `rev = stored rev + 1` and `updatedAt`. |
-| `limelight/shows/delete` | `show_id` | `{}` |
+| `limelight/shows/save` | `show`, `compiled` (may be null: keeps the stored cue list), `base_rev` (the rev this window last loaded or saved; required once the show exists), `keep_version` (optional bool, see 5.1) | `{rev}`. Backend sets `rev = stored rev + 1` and `updatedAt`. Refused, with nothing written, if the show exists and `base_rev` is missing (error `outdated_editor`: a page from an older Limelight) or differs from the stored rev (error `conflict`: saved from another window since). |
+| `limelight/shows/delete` | `show_id` | `{}` (the show stays restorable for 30 days, see 5.1) |
+| `limelight/history/list` | `show_id` | `[{rev, savedAt, name, songs, lights, clips, markers}]`, kept versions newest first (not the current one) |
+| `limelight/history/get` | `show_id`, `rev` | the show document of that version; error `not_found` |
+| `limelight/history/deleted` | | `[{id, name, deletedAt, versions}]`: deleted shows that can be brought back |
 | `limelight/engine/start` | `show_id`, `rehearsal` (bool), `from_t` (optional show seconds, default 0) | `{ok:true, warning?:string}` |
 | `limelight/engine/stop` | `house_lights` (bool) | `{}` |
 | `limelight/engine/reveal_now` | | `{}` |
@@ -398,7 +417,10 @@ api = {
   callService(domain, service, data) -> Promise      // data may include entity_id
   listShows() -> Promise<[{id,name,rev,updatedAt}]>
   getShow(id) -> Promise<Show>
-  saveShow(show, compiled) -> Promise<{rev}>
+  saveShow(show, compiled, baseRev?, {keepVersion}?) -> Promise<{rev}>   rejects {code:'conflict'|'outdated_editor'} (see 5.2)
+  historyList(showId) -> Promise<[{rev, savedAt, name, songs, lights, clips, markers}]>
+  historyGet(showId, rev) -> Promise<Show>
+  historyDeleted() -> Promise<[{id, name, deletedAt, versions}]>
   deleteShow(id) -> Promise
   engineStart({showId, rehearsal, fromT}) -> Promise<{ok, warning?}>
   engineStop({houseLights}) -> Promise
@@ -412,6 +434,8 @@ api = {
   keeperClear(showId) -> Promise
 }
 ```
+
+`saveShow(show, compiled, baseRev)`: the editor tracks the rev Home Assistant last reported for the open show (set on open, updated after each save; not `show.rev`, because undo restores older copies) and sends it as `baseRev`; new shows send none. On `conflict` or `outdated_editor` the editor pauses saving and asks: load the saved show, or keep its own version as a separate copy (`<name> (my copy)`). Escape keeps the copy, so nothing is lost either way. The demo adapter refuses the same way.
 
 `createHaApi()` returns the api plus `setHass(hass)`; the panel element calls it whenever Home Assistant hands it a new `hass` object. It uses `hass.callWS`, `hass.callService`, `hass.connection.subscribeMessage`, `hass.states`.
 
@@ -480,7 +504,7 @@ transport.setClick(on)                      // metronome click on beats when a s
 transport.destroy()
 ```
 
-During preview, songs with a loaded file play their real audio from the right position. The playhead runs on the wall clock, pinned to the song's own clock (`<audio>.currentTime`, which browsers update only a few times a second): it holds until that clock first moves, then keeps the largest offset any reading gives (a reading can be stale but never ahead of the sound), so it glides at real speed and never steps back; a reading more than 0.25 s behind (a stall or seek) makes it jump to the sound. Others get a click on each beat. At a jump the transport moves straight to the next song. When `state.playing` is `'live'`, the transport does not play audio: `main.js` sets `state.t` from engine status instead.
+During preview, songs with a loaded file play their real audio from the right position. The playhead runs on the wall clock and glides toward the song's own clock (`<audio>.currentTime`, which browsers update coarsely; Safari guesses ahead between updates and corrects). It holds until that clock first moves, then aims at the median of the last second of readings, running at most 6% faster or slower (25% when more than 0.3 s off), so it never jumps or steps back. Only a gap over 1 s (a long stall) makes it jump to the sound. Others get a click on each beat. At a jump the transport moves straight to the next song. When `state.playing` is `'live'`, the transport does not play audio: `main.js` sets `state.t` from engine status instead.
 
 ### 6.5 UI kit (`app/ui.js`, `app/styles.js`)
 

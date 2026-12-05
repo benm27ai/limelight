@@ -29,6 +29,9 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_shows_get,
         ws_shows_save,
         ws_shows_delete,
+        ws_history_list,
+        ws_history_get,
+        ws_history_deleted,
         ws_engine_start,
         ws_engine_stop,
         ws_engine_reveal_now,
@@ -73,6 +76,12 @@ async def ws_shows_get(hass, connection, msg):
         vol.Required("type"): "limelight/shows/save",
         vol.Required("show"): dict,
         vol.Required("compiled"): vol.Any(dict, None),
+        # The rev this window last loaded or saved. Needed once the show exists, so a window
+        # holding an older copy (another tab, or a page from an older Limelight) cannot
+        # silently overwrite newer work.
+        vol.Optional("base_rev"): vol.Any(int, None),
+        # Keep the version being replaced in the history even if one was kept moments ago.
+        vol.Optional("keep_version", default=False): bool,
     }
 )
 @websocket_api.async_response
@@ -84,8 +93,67 @@ async def ws_shows_save(hass, connection, msg):
     if not isinstance(show.get("id"), str) or not show["id"]:
         connection.send_error(msg["id"], "invalid_format", "Show needs an id.")
         return
-    rev = await data["storage"].async_save_show(show, msg["compiled"])
+    storage = data["storage"]
+    current = storage.rev_of(show["id"])
+    base_rev = msg.get("base_rev")
+    if current is not None and base_rev is None:
+        connection.send_error(
+            msg["id"],
+            "outdated_editor",
+            "This Limelight page is out of date. Reload it without the cache "
+            "(in Safari: Option-Command-R), then make your change again.",
+        )
+        return
+    if current is not None and base_rev != current:
+        connection.send_error(
+            msg["id"], "conflict", "This show was saved from another window since you opened it."
+        )
+        return
+    # No await between the check and the save, so two saves cannot interleave.
+    rev = await storage.async_save_show(show, msg["compiled"], msg["keep_version"])
     connection.send_result(msg["id"], {"rev": rev})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "limelight/history/list", vol.Required("show_id"): str}
+)
+@callback
+def ws_history_list(hass, connection, msg):
+    data = _data(hass)
+    if not data:
+        return _not_loaded(connection, msg)
+    connection.send_result(msg["id"], data["storage"].history.versions(msg["show_id"]))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "limelight/history/get",
+        vol.Required("show_id"): str,
+        vol.Required("rev"): int,
+    }
+)
+@callback
+def ws_history_get(hass, connection, msg):
+    data = _data(hass)
+    if not data:
+        return _not_loaded(connection, msg)
+    doc = data["storage"].history.get(msg["show_id"], msg["rev"])
+    if doc is None:
+        connection.send_error(msg["id"], "not_found", "That version is no longer kept.")
+        return
+    connection.send_result(msg["id"], doc)
+
+
+@websocket_api.websocket_command({vol.Required("type"): "limelight/history/deleted"})
+@callback
+def ws_history_deleted(hass, connection, msg):
+    data = _data(hass)
+    if not data:
+        return _not_loaded(connection, msg)
+    storage = data["storage"]
+    connection.send_result(
+        msg["id"], [d for d in storage.history.deleted() if storage.rev_of(d["id"]) is None]
+    )
 
 
 @websocket_api.websocket_command(

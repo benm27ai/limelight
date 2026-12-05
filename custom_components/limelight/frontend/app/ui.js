@@ -97,6 +97,8 @@ const ICONS = {
   close: [['path', { d: 'M6 6l12 12' }], ['path', { d: 'M18 6L6 18' }]],
   image: [['rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }], ['circle', { cx: 9, cy: 10, r: 1.8 }], ['path', { d: 'M21 16l-5-5-8 9' }]],
   upload: [['path', { d: 'M12 16V4' }], ['path', { d: 'M7 9l5-5 5 5' }], ['path', { d: 'M4 16v4h16v-4' }]],
+  download: [['path', { d: 'M12 4v12' }], ['path', { d: 'M7 11l5 5 5-5' }], ['path', { d: 'M4 16v4h16v-4' }]],
+  history: [['path', { d: 'M3 12a9 9 0 1 0 3-6.7' }], ['path', { d: 'M3 4v4h4' }], ['path', { d: 'M12 8v4l3 2' }]],
   target: [['circle', { cx: 12, cy: 12, r: 9 }], ['circle', { cx: 12, cy: 12, r: 4.5 }], ['path', { d: 'M12 12v.01' }]],
   clock: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M12 7v5l3 2' }]],
 };

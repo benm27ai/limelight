@@ -30,9 +30,12 @@ api.setHass(hass);
 
 const off = api.onEngineStatus(() => {});
 await new Promise((r) => setTimeout(r, 20));
-await api.saveShow(show, compiled);
-await api.saveShow(show, null);
+await api.saveShow(show, compiled); // a new show: no rev yet
+await api.saveShow(show, null, 1); // later saves send the rev they last saw
 await api.listShows();
+await api.historyList(show.id);
+await api.historyGet(show.id, 1);
+await api.historyDeleted();
 await api.getShow(show.id);
 await api.engineStatus();
 await api.keeperCreate(show.id);

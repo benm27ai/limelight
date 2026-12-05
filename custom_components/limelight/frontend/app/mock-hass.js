@@ -5,6 +5,19 @@ import { demoShow } from './demo-data.js';
 
 const SHOWS_KEY = 'limelight-demo-shows';
 const KEEPER_KEY = 'limelight-demo-keeper';
+const HISTORY_KEY = 'limelight-demo-history';
+const HISTORY_MAX = 40;
+const HISTORY_SPACING_MS = 5 * 60 * 1000;
+const DELETED_KEEP_MS = 30 * 24 * 3600 * 1000;
+
+function showSummary(show) {
+  return {
+    songs: (show.segments || []).length,
+    lights: (show.fixtures || []).length,
+    clips: (show.tracks || []).reduce((n, t) => n + (t.clips || []).length, 0),
+    markers: (show.markers || []).length,
+  };
+}
 
 function storage(key) {
   let mem = null;
@@ -102,6 +115,25 @@ export function createMockApi() {
     showStore.save(db);
   }
   const keeperDb = keeperStore.load() || {};
+  const historyStore = storage(HISTORY_KEY);
+  const historyDb = historyStore.load() || {}; // {id: {name, deletedAt, versions:[{rev, savedAt, name, show}]}}
+  const persistHistory = () => historyStore.save(historyDb);
+  for (const [id, e] of Object.entries(historyDb)) {
+    if (e.deletedAt && Date.now() - Date.parse(e.deletedAt) > DELETED_KEEP_MS) delete historyDb[id];
+  }
+
+  /** Keep a version about to be replaced (one per 5 minutes unless forced), like the real one. */
+  function captureVersion(show, force) {
+    const e = historyDb[show.id] || (historyDb[show.id] = { name: '', deletedAt: null, versions: [] });
+    e.name = show.name || e.name;
+    const last = e.versions[e.versions.length - 1];
+    if (last && last.rev === show.rev) return;
+    const savedAt = show.updatedAt || new Date().toISOString();
+    if (!force && last && Date.parse(savedAt) - Date.parse(last.savedAt) < HISTORY_SPACING_MS) return;
+    e.versions.push({ rev: show.rev || 0, savedAt, name: show.name || '', show: clone(show) });
+    e.versions.splice(0, Math.max(0, e.versions.length - HISTORY_MAX));
+    persistHistory();
+  }
   const persistKeeper = () => keeperStore.save(keeperDb);
   const summary = (s) => ({ id: s.id, name: s.name, rev: s.rev || 0, updatedAt: s.updatedAt });
 
@@ -359,8 +391,12 @@ export function createMockApi() {
       if (!rec) throw new Error('Show not found');
       return clone(rec.show);
     },
-    async saveShow(show, compiled) {
+    async saveShow(show, compiled, baseRev, { keepVersion = false } = {}) {
       const prev = db.shows[show.id];
+      if (prev && !Number.isInteger(baseRev)) throw Object.assign(new Error('This Limelight page is out of date.'), { code: 'outdated_editor' });
+      if (prev && baseRev !== (prev.show.rev || 0)) throw Object.assign(new Error('This show was saved from another window.'), { code: 'conflict' });
+      if (prev) captureVersion(prev.show, keepVersion);
+      if (historyDb[show.id]?.deletedAt) { historyDb[show.id].deletedAt = null; persistHistory(); }
       const rev = (prev ? prev.show.rev || 0 : 0) + 1;
       const saved = { ...clone(show), rev, updatedAt: new Date().toISOString() };
       db.shows[show.id] = { show: saved, compiled: compiled ? clone(compiled) : null };
@@ -368,10 +404,30 @@ export function createMockApi() {
       return { rev };
     },
     async deleteShow(id) {
-      delete db.shows[id];
-      delete keeperDb[id];
+      const prev = db.shows[id];
+      if (prev) {
+        captureVersion(prev.show, true);
+        historyDb[id].deletedAt = new Date().toISOString();
+        persistHistory();
+      }
+      delete db.shows[id]; // its sealed answer stays, so bringing the show back keeps it
       showStore.save(db);
-      persistKeeper();
+    },
+
+    async historyList(id) {
+      return [...(historyDb[id]?.versions || [])].reverse()
+        .map((v) => ({ rev: v.rev, savedAt: v.savedAt, name: v.name, ...showSummary(v.show) }));
+    },
+    async historyGet(id, rev) {
+      const v = (historyDb[id]?.versions || []).find((x) => x.rev === rev);
+      if (!v) throw Object.assign(new Error('That version is no longer kept.'), { code: 'not_found' });
+      return clone(v.show);
+    },
+    async historyDeleted() {
+      return Object.entries(historyDb)
+        .filter(([id, e]) => e.deletedAt && e.versions.length && !db.shows[id])
+        .map(([id, e]) => ({ id, name: e.name, deletedAt: e.deletedAt, versions: e.versions.length }))
+        .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
     },
 
     async engineStart({ showId, rehearsal = false, fromT = 0 } = {}) {
