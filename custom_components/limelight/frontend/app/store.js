@@ -24,7 +24,7 @@ export function createStore(initial = {}) {
     dirty: false,
     saving: false,
     savedAt: null,
-    sel: { clipIds: [], trackId: null },
+    sel: { clipIds: [], trackId: null, markerId: null },
     t: 0,
     playing: 'stopped',
     zoom: 6,

@@ -284,7 +284,7 @@ export function mountApp(root, { api, serverVersion = null }) {
     transport.pause();
     store.resetHistory();
     store.set({
-      show, dirty: false, saving: false, savedAt: null, sel: { clipIds: [], trackId: null },
+      show, dirty: false, saving: false, savedAt: null, sel: { clipIds: [], trackId: null, markerId: null },
       t: 0, playing: 'stopped', revealPreview: 'sealed', route: { view: VIEW_IDS.has(view) ? view : 'song' },
     });
     persistSession();

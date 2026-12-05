@@ -581,7 +581,7 @@ class Engine:
 
         async def fire(cue: dict[str, Any]) -> None:
             await self._fire_cue(cue)
-            if cue.get("reveal"):
+            if self._resendable(cue):
                 fired_reveals.append(cue)
                 if resend["task"] is None:
                     resend["task"] = self._spawn(
@@ -594,6 +594,10 @@ class Engine:
             latest: dict[str, dict[str, Any]] = {}
             while index < len(cues) and float(cues[index]["t"]) < local_start:
                 cue = cues[index]
+                if cue.get("marker"):
+                    # Markers run things once; starting later skips the ones before.
+                    index += 1
+                    continue
                 keys = list(cue.get("entity_ids") or [])
                 rev = cue.get("reveal") or {}
                 if rev.get("kind") == "pair":
@@ -636,6 +640,13 @@ class Engine:
         return self.hass.loop.time() - self._played_at < UNCERTAIN_MAX
 
     @staticmethod
+    def _resendable(cue: dict[str, Any]) -> bool:
+        """Color reveals are re-sent for a while; a reveal marker runs once (a re-run
+        would restart the user's pattern)."""
+        reveal = cue.get("reveal")
+        return bool(reveal) and reveal.get("kind") != "pick"
+
+    @staticmethod
     def _cue_keys(cue: dict[str, Any]) -> list[str]:
         keys = list(cue.get("entity_ids") or [])
         rev = cue.get("reveal") or {}
@@ -670,10 +681,13 @@ class Engine:
 
     async def _fire_cue(self, cue: dict[str, Any]) -> None:
         try:
+            reveal = cue.get("reveal")
+            if reveal and reveal.get("kind") == "pick":
+                await self._fire_pick(reveal)
+                return
             service = str(cue["service"])
             domain, name = service.split(".", 1)
             data = dict(cue.get("data") or {})
-            reveal = cue.get("reveal")
             if not reveal:
                 await self._call(
                     domain, name, {"entity_id": list(cue.get("entity_ids") or []), **data}
@@ -693,6 +707,30 @@ class Engine:
             raise
         except Exception:  # noqa: BLE001
             _LOGGER.warning("Could not fire a cue", exc_info=True)
+
+    async def _fire_pick(self, reveal: dict[str, Any]) -> None:
+        """A reveal marker: run the pick for the sealed answer, or the rehearsal pick.
+
+        Nothing here may name or log which pick ran.
+        """
+        choice = self._sealed_choice()
+        if self._rehearsal:
+            self._message = "Rehearsal: the reveal marker used its rehearsal choice."
+        elif choice is None:
+            self._message = "Nothing sealed: the reveal marker used its rehearsal choice."
+        call = reveal.get(choice) if choice in ("a", "b") else reveal.get("rehearsal")
+        if call:
+            service = str(call.get("service") or "")
+            if "." in service:
+                domain, name = service.split(".", 1)
+                data = {**(call.get("data") or {}), "entity_id": list(call.get("entity_ids") or [])}
+                try:
+                    await self.hass.services.async_call(domain, name, data, blocking=False)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:  # noqa: BLE001 - the error text could name the pick
+                    _LOGGER.warning("The reveal marker could not run its choice")
+        self._push()
 
     async def _fire_pair(self, reveal: dict[str, Any], on_service: str) -> None:
         a, b = reveal.get("a"), reveal.get("b")
@@ -780,7 +818,8 @@ class Engine:
         fired: list[dict[str, Any]] = []
         for _, cue in reveals:
             await self._fire_cue(cue)
-            fired.append(cue)
+            if self._resendable(cue):
+                fired.append(cue)
         if fired:
             self._spawn(self._resend_reveals(fired), "reveal resend")
         self._final_t = float(compiled.get("duration") or 0)

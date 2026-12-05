@@ -1,4 +1,4 @@
-# Limelight 0.2.2 technical contracts
+# Limelight 0.3.0 technical contracts
 
 Read `PLAN.md` first for what Limelight is. This file is the contract every module codes against. If your brief and this file disagree, this file wins; if this file is silent, make the simplest choice and note it in your final report.
 
@@ -19,6 +19,7 @@ limelight-ha/
         model.js  time.js          (already written: read them)
         color.js  effects.js  render.js  compile.js
         analyze.js  roughcut.js
+        markers.js                 Home Assistant markers: picks, their calls, warnings
       app/                         DOM code
         ui.js  styles.js  store.js  hass-api.js  mock-hass.js  demo-data.js
         version.js                 VERSION (equal to const.py and manifest.json), ENGINE_VERSION, and the top bar's version note
@@ -65,7 +66,7 @@ Show {
   palette: string[]             hex colors
   reveal: { a:{name,color}, b:{name,color}, rehearsalColor }
   stage: { photo: string|null } JPEG data URL, at most 1280 px wide
-  fixtures: Fixture[]  groups: Group[]  segments: Segment[]  tracks: Track[]  looks: Look[]
+  fixtures: Fixture[]  groups: Group[]  segments: Segment[]  tracks: Track[]  markers: Marker[]  looks: Look[]
 }
 Fixture { id, name, kind:'rgb'|'white'|'switch'|'pair', entity, entityA, entityB,
           speed:'fast'|'steady'|'slow', leadMs, pin:{x,y}|null }     pin is 0..1 of the stage box
@@ -76,6 +77,8 @@ Segment { id, title, artist, uri, playFile, fileKey, fileLabel, trackDuration, i
 Track   { id, target:{type:'fixture'|'group', id}, clips: Clip[] }
 Clip    { id, start, dur, effect, color, color2, brightness, brightness2, every, name? }
 Look    { id, name, effect, color, color2, brightness, brightness2, every }
+Marker  { id, t, kind:'run'|'reveal', name, run: Pick|null, a: Pick|null, b: Pick|null, rehearsal: Pick|null }
+Pick    { entity, effect? }   a scene, script or automation; or a light plus one of its effects
 ```
 
 - A segment plays track time `[in, out)` of its song. Show time is the segments laid end to end with no gaps. `sections[].t`, `beatOffset` and `peaks` are in track time and cover the whole song. `peaks[i]` is the loudness (0..1) of the slice starting at `i / peaksPerSec` seconds.
@@ -83,6 +86,7 @@ Look    { id, name, effect, color, color2, brightness, brightness2, every }
 - `playFile` (default false) makes the speaker play the user's own file instead of the Spotify link. `fileKey` is the name of that file as stored on Home Assistant ('' if none) and `fileLabel` its original name. `model.segmentUri(seg)` returns what the speaker is asked to play: `limelight-file:<fileKey>` when `playFile` and `fileKey` are both set, otherwise `uri`. The compiler puts that value in the compiled segment's `uri`. Shows saved before 0.2.0 lack these fields and play from Spotify.
 - Fixture kinds: `rgb` takes color and brightness. `white` takes brightness only. `switch` is on when brightness is 0.05 or more. `pair` is two on/off devices: `entityA` shows reveal color a, `entityB` shows reveal color b.
 - Clips on one track never overlap. Editors must enforce that.
+- `markers` (default `[]`): points in show time that run something the user made in Home Assistant. See 3.3.
 
 ### 3.1 Effects
 
@@ -101,6 +105,15 @@ Look    { id, name, effect, color, color2, brightness, brightness2, every }
 ### 3.2 Which clip wins
 
 A fixture can be covered by its own track and by group tracks. At any time the active clip for a fixture is the one from the most specific track (`model.trackSpecificity`, lower wins). On a tie the track later in `show.tracks` wins. A fixture with no active clip is off.
+
+### 3.3 Home Assistant markers
+
+- A `run` marker runs its `run` pick at time `t`. A `reveal` marker runs `a` or `b`, whichever matches the sealed answer; in rehearsals, and when nothing is sealed, it runs `rehearsal` (or nothing if that is null). The editor never learns which ran.
+- A pick's call (`markers.pickCall`): `scene.*` -> `scene.turn_on`; `script.*` -> `script.turn_on`; `automation.*` -> `automation.trigger`; `light.*` with `effect` -> `light.turn_on` with `{effect}`. Anything else, or a light without an effect, is no call.
+- Markers have no lead and are not part of `compiled.lights`, so the room snapshot and gap blackouts leave the things they change alone.
+- A marker runs once. Starting the show later skips markers before the start point. A reveal marker is not re-sent (a re-run would restart the user's pattern), and "Reveal now" runs it too.
+- Warnings (`markers.markerWarnings`): a marker with nothing to run; a reveal marker missing a pick for either answer; a pick Home Assistant does not have (error); a marker after the end of the show; a light the marker changes (the light of an effect pick, or a scene's members from its `entity_id` attribute) that still has clips at or after the marker; for reveal markers, such a light that also has a color reveal clip.
+- Home Assistant itself records each call in its logbook, and logs a warning naming a scene that does not exist. So the reveal's pick appears there only once it has run, as long as its entity exists.
 
 ## 4. Core module APIs
 
@@ -181,9 +194,12 @@ Compiled {
 Cue {
   t: number                seconds from the start of its segment, lead already subtracted, never below 0
   service: 'light.turn_on' | 'light.turn_off' | 'switch.turn_on' | 'switch.turn_off'
+           | a marker's service ('scene.turn_on', 'script.turn_on', 'automation.trigger') | '' for a reveal pick
   entity_ids: string[]
   data: object             service data without entity_id, e.g. {rgb_color:[r,g,b], brightness:204, transition:0.3}
   reveal?: { kind:'rgb' } | { kind:'pair', a: entityId, b: entityId }
+         | { kind:'pick', a: Call|null, b: Call|null, rehearsal: Call|null }   Call = {service, entity_ids, data}
+  marker?: true            the cue comes from a Home Assistant marker
 }
 ```
 
@@ -200,9 +216,23 @@ Rules:
 4. Subtract the fixture's `leadMs` from each cue time. Clamp at the segment start.
 5. Cues at the same time (within 5 ms) with the same service, data and reveal are merged into one cue with several `entity_ids`.
 6. Split cues by segment. `Cue.t` is relative to the segment's start. A clip that crosses a jump is cut at the jump; the next segment starts by re-sending the state the fixture should have.
-7. `health.perSecond` counts one per entity per cue. Collect `effects.degraded` warnings, a warning for any second above 10 commands, and an error for a fixture with no entity.
+7. Markers become cues in the segment playing at their time (the last segment when exactly at the end; after the end they are dropped): a run marker as its pick's call, a reveal marker as one cue with `service: ''`, `entity_ids: []` and `reveal: {kind:'pick', ...}` (dropped if all three picks are empty). Both carry `marker: true`, have no lead, are never merged with light cues, and each segment's cues stay sorted by `t`.
+8. `health.perSecond` counts one per entity per cue. Collect `effects.degraded` warnings, a warning for any second above 10 commands, and an error for a fixture with no entity.
 
 `compile` must never throw on a valid `Show`. On an empty show it returns empty segments.
+
+### core/markers.js
+
+```js
+pickCall(pick) -> {service, entity_ids, data} | null
+pickValue(pick) -> string        parsePickValue(value) -> Pick|null      // '<entity>' or '<entity>|<effect>'
+pickLabel(pick, states) -> string
+pickOptions(states) -> [{label, options:[{value, label}]}]            // Scenes, Scripts, Automations, Light effects
+lightEffects(entityState) -> string[]                                 // effect_list without "off"
+markerName(marker, states) -> string
+pickTouches(pick, states) -> entityId[]
+markerWarnings(show, states|null) -> [{level, fixtureId:null, markerId, t, message}]
+```
 
 ### core/analyze.js
 
@@ -302,13 +332,13 @@ Start:
    - When segment time reaches `dur`, move on.
 5. After the last segment: state `finished`. If the speaker's reported `media_duration` is more than 1 s longer than the segment's `out`, call `media_player.media_pause` so the rest of the song does not play. Lights hold their last state.
 
-Reveal cues: color = sealed choice's color; in rehearsal, or when nothing is sealed, `rehearsalColor` (and set `message` to say so). For `{kind:'pair'}`: turn on plug a or b and turn the other off; in rehearsal turn both on. After the first reveal cue fires, resend every reveal cue of that segment every 2 s for 10 s.
+Reveal cues: color = sealed choice's color; in rehearsal, or when nothing is sealed, `rehearsalColor` (and set `message` to say so). For `{kind:'pair'}`: turn on plug a or b and turn the other off; in rehearsal turn both on. After the first reveal cue fires, resend every reveal cue of that segment every 2 s for 10 s. `{kind:'pick'}`: call `a` or `b` for the sealed choice; in rehearsal or when nothing is sealed, `rehearsal` (none if null), and set `message` to say so. A pick is never re-sent, never named in `message`, and a failed call is logged without the error text (it could name the pick).
 
-`reveal_now`: stop scheduling, fire every reveal cue in the show immediately, state `finished`. Music keeps playing.
+`reveal_now`: stop scheduling, fire every reveal cue in the show immediately (reveal picks included, once), state `finished`. Music keeps playing.
 
 `stop`: cancel, `media_pause` (unless already idle) and wait for it, then undo the engine's mute; if `house_lights`, `scene.turn_on` `scene.limelight_before_show` with transition 1. State `idle`.
 
-`from_t`: start inside the show: pick the segment containing `from_t`, seek to `in + local`, skip cues before it except that the most recent cue per entity before `from_t` is fired at once.
+`from_t`: start inside the show: pick the segment containing `from_t`, seek to `in + local`, skip cues before it except that the most recent cue per entity before `from_t` is fired at once. Marker cues before `from_t` are skipped.
 
 Only one show runs at a time. Starting while running stops the current one first.
 
@@ -402,7 +432,7 @@ State {
   shows: [{id,name,rev,updatedAt}]
   show: Show|null
   dirty: boolean, saving: boolean, savedAt: number|null
-  sel: { clipIds: string[], trackId: string|null }
+  sel: { clipIds: string[], trackId: string|null, markerId: string|null }   a marker and clips are never selected together
   t: number                  playhead, show seconds
   playing: 'stopped'|'preview'|'live'
   zoom: number               px per second, 2..60, default 6
@@ -450,7 +480,7 @@ transport.setClick(on)                      // metronome click on beats when a s
 transport.destroy()
 ```
 
-During preview, songs with a loaded file play their real audio from the right position. Others get a click on each beat. At a jump the transport moves straight to the next song. When `state.playing` is `'live'`, the transport does not play audio: `main.js` sets `state.t` from engine status instead.
+During preview, songs with a loaded file play their real audio from the right position. The playhead runs on the wall clock, pinned to the song's own clock (`<audio>.currentTime`, which browsers update only a few times a second): it holds until that clock first moves, then keeps the largest offset any reading gives (a reading can be stale but never ahead of the sound), so it glides at real speed and never steps back; a reading more than 0.25 s behind (a stall or seek) makes it jump to the sound. Others get a click on each beat. At a jump the transport moves straight to the next song. When `state.playing` is `'live'`, the transport does not play audio: `main.js` sets `state.t` from engine status instead.
 
 ### 6.5 UI kit (`app/ui.js`, `app/styles.js`)
 
@@ -490,6 +520,11 @@ opts = {
 
 // app/views/timeline.js   createTimeline(root, ctx) -> { destroy() }
 // app/views/inspector.js  createInspector(root, ctx) -> { destroy() }
+// The timeline's first row is "Home Assistant": one flag per marker. Double-click the row (or its + button,
+// at the playhead) to add a marker; drag to move (snaps like clips); Delete removes; arrow keys nudge.
+// With a marker selected the inspector edits its name, kind, picks (each with "Try it now", which
+// calls the pick at once through api.callService) and time, and lists its warnings.
+// Rehearse and the studio's health chip add markers.markerWarnings(show, api.getStates()) to the compiled warnings.
 
 // Dragging a saved look onto the timeline uses HTML drag and drop with
 // dataTransfer type 'application/x-limelight-look' and the look id as data.

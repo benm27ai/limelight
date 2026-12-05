@@ -75,6 +75,7 @@ export function newShow(name = 'New show') {
     groups: [],
     segments: [],
     tracks: [],
+    markers: [],
     looks: defaultLooks(),
   };
 }
@@ -147,6 +148,26 @@ export function newClip(partial = {}) {
     brightness: 0.8,
     brightness2: 0.15,
     every: 1,
+    ...partial,
+  };
+}
+
+/**
+ * A Home Assistant marker: a point on the timeline that runs something you made in Home Assistant.
+ * kind 'run' runs `run`. kind 'reveal' runs `a` or `b`, whichever matches the sealed answer, or
+ * `rehearsal` in rehearsals and when nothing is sealed. A pick is {entity, effect?}: a scene, script
+ * or automation, or a light plus one of its effects. See core/markers.js.
+ */
+export function newMarker(partial = {}) {
+  return {
+    id: uid('mk'),
+    t: 0,
+    kind: 'run',
+    name: '',
+    run: null,
+    a: null,
+    b: null,
+    rehearsal: null,
     ...partial,
   };
 }
@@ -262,9 +283,10 @@ export function findClip(show, clipId) {
   return null;
 }
 
-/** True if any clip uses the sealed reveal color. */
+/** True if any clip uses the sealed reveal color, or the show has a reveal marker. */
 export function hasReveal(show) {
-  return show.tracks.some((tr) => tr.clips.some((c) => c.effect === 'reveal' || c.color === REVEAL || c.color2 === REVEAL));
+  return show.tracks.some((tr) => tr.clips.some((c) => c.effect === 'reveal' || c.color === REVEAL || c.color2 === REVEAL))
+    || (show.markers || []).some((m) => m.kind === 'reveal');
 }
 
 // ----------------------------------------------------------- checks, repair
@@ -310,6 +332,7 @@ export function migrate(doc) {
     target: tr.target,
     clips: (tr.clips || []).map((c) => ({ ...newClip(), ...c })),
   }));
+  show.markers = (Array.isArray(doc?.markers) ? doc.markers : []).map((m) => ({ ...newMarker(), ...m }));
   show.looks = Array.isArray(doc?.looks) && doc.looks.length ? doc.looks : base.looks;
   return show;
 }

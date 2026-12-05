@@ -7,6 +7,9 @@ import {
 } from '../../core/model.js';
 import { fmtTime, parseTime, barBeatAt, beatDur } from '../../core/time.js';
 import { degraded } from '../../core/effects.js';
+import {
+  pickCall, pickLabel, pickOptions, pickValue, parsePickValue, markerWarnings,
+} from '../../core/markers.js';
 
 export const styles = `
 .ll-insp {
@@ -52,6 +55,8 @@ export const styles = `
 .ll-insp-prem:hover { color: var(--ll-bad); border-color: var(--ll-bad); }
 .ll-insp-warns { display: flex; flex-direction: column; gap: 8px; }
 .ll-insp-warns .ll-note p { margin: 0; }
+.ll-insp-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.ll-insp-pick .ll-btn { padding: 0 12px; white-space: nowrap; }
 `;
 
 // What each effect lets you edit. c1/c2: color labels, b: [prop, label] brightness sliders.
@@ -121,9 +126,17 @@ export function createInspector(root, ctx) {
     return out;
   }
 
+  function selectedMarker() {
+    const st = store.get();
+    if (!st.show || !st.sel.markerId) return null;
+    return (st.show.markers || []).find((m) => m.id === st.sel.markerId) || null;
+  }
+
   function structKey(sel) {
     const st = store.get();
     if (!st.show) return 'none';
+    const mk = selectedMarker();
+    if (mk) return JSON.stringify(['marker', mk.id, mk.kind, st.show.reveal.a.name, st.show.reveal.b.name]);
     if (!sel.length) return `empty|${st.show.palette.length}`;
     const effects = sel.map((s) => s.clip.effect);
     return JSON.stringify([
@@ -185,7 +198,9 @@ export function createInspector(root, ctx) {
     const st = store.get();
     if (!st.show) return;
     const sel = selection();
-    if (!sel.length) emptyView(st.show);
+    const mk = selectedMarker();
+    if (mk) markerView(mk.id);
+    else if (!sel.length) emptyView(st.show);
     else clipView(sel);
     runSyncs();
     el.scrollTop = scroll;
@@ -196,6 +211,7 @@ export function createInspector(root, ctx) {
   function emptyView(show) {
     const tips = [
       ['plus', 'Double-click a track to add a clip.'],
+      ['bolt', 'Double-click the Home Assistant row to run a scene or light effect at that moment.'],
       ['grip', 'Drag the edges of a clip to change its length.'],
       ['play', 'Press Space to play and pause.'],
     ];
@@ -411,6 +427,135 @@ export function createInspector(root, ctx) {
       actions.appendChild(h('button', { type: 'button', class: 'll-btn ll-btn--danger', dataset: { act: 'delete' }, onClick: () => remove(ids) }, icon('trash', 16), 'Delete'));
     };
     renderActions();
+  }
+
+  // ------------------------------------------------------------ markers
+  function markerView(markerId) {
+    const show = store.get().show;
+    const states = ctx.api?.getStates?.() || {};
+    const groups = pickOptions(states);
+    const live = () => (store.get().show.markers || []).find((m) => m.id === markerId) || null;
+    const editMarker = (label, fn) => store.update((d) => {
+      const m = (d.markers || []).find((x) => x.id === markerId);
+      if (m) fn(m);
+    }, { label });
+    const m = live();
+    if (!m) return;
+
+    const rangeEl = h('div', { class: 'll-insp-range' });
+    el.appendChild(h('div', { class: 'll-insp-head' },
+      h('h2', { class: 'll-insp-title' }, m.kind === 'reveal' ? 'Reveal marker' : 'Home Assistant marker'),
+      rangeEl));
+    const body = h('div', { class: 'll-insp-sec' });
+    el.appendChild(body);
+
+    const name = h('input', {
+      type: 'text', class: 'll-input', maxLength: 40, placeholder: 'Optional, shown on the timeline', value: m.name || '',
+      dataset: { k: 'mk-name' },
+      onChange: (e) => { const v = e.target.value.trim(); editMarker('Rename marker', (x) => { x.name = v; }); },
+    });
+    body.appendChild(field('Name', name));
+
+    body.appendChild(field('What it does', segmented([
+      { value: 'run', label: 'Run something' },
+      { value: 'reveal', label: 'Reveal' },
+    ], m.kind, (v) => editMarker('Change marker', (x) => { x.kind = v; }))));
+
+    const tryPick = async (pick) => {
+      const call = pickCall(pick);
+      if (!call) return;
+      const [domain, service] = call.service.split('.');
+      try {
+        await ctx.api.callService(domain, service, { ...call.data, entity_id: call.entity_ids });
+        ctx.toast(`Ran ${pickLabel(pick, states)}.`, 'ok');
+      } catch (e) {
+        ctx.toast((e && e.message) || 'Home Assistant could not run that.', 'error');
+      }
+    };
+
+    const pickField = (label, key, emptyLabel) => {
+      const select = h('select', {
+        class: 'll-select', dataset: { k: `mk-${key}` },
+        onChange: (e) => editMarker('Choose what runs', (x) => { x[key] = parsePickValue(e.target.value); }),
+      }, h('option', { value: '' }, emptyLabel));
+      for (const g of groups) {
+        select.appendChild(h('optgroup', { label: g.label }, g.options.map((o) => h('option', { value: o.value }, o.label))));
+      }
+      const current = pickValue(m[key]);
+      if (current && !groups.some((g) => g.options.some((o) => o.value === current))) {
+        select.appendChild(h('option', { value: current }, `${pickLabel(m[key], states)} (not found)`));
+      }
+      select.value = current;
+      const tryBtn = h('button', {
+        type: 'button', class: 'll-btn', title: 'Run it on your devices now',
+        disabled: !pickCall(m[key]), onClick: () => tryPick(live()?.[key]),
+      }, icon('play', 16), 'Try it now');
+      syncs.push(() => {
+        const x = live();
+        if (!x) return;
+        if (!isFocused(select)) select.value = pickValue(x[key]);
+        tryBtn.disabled = !pickCall(x[key]);
+      });
+      return h('div', { class: 'll-insp-pick' }, field(label, select), tryBtn);
+    };
+
+    if (m.kind === 'reveal') {
+      body.appendChild(h('p', { class: 'll-hint' },
+        'At showtime Limelight runs the one that matches the sealed answer. Nobody sees which until it happens.'));
+      body.appendChild(pickField(`If it is ${show.reveal.a.name}`, 'a', 'Choose...'));
+      body.appendChild(pickField(`If it is ${show.reveal.b.name}`, 'b', 'Choose...'));
+      body.appendChild(pickField('In rehearsals', 'rehearsal', 'Nothing'));
+      body.appendChild(h('p', { class: 'll-hint' },
+        'It runs once. Try it now runs the one you click, so checking both gives nothing away.'));
+    } else {
+      body.appendChild(pickField('Runs', 'run', 'Choose...'));
+      if (!groups.length) {
+        body.appendChild(h('p', { class: 'll-hint' }, 'No scenes, scripts, automations or light effects found in Home Assistant.'));
+      }
+    }
+
+    const atIn = h('input', { type: 'text', class: 'll-input', inputMode: 'decimal', autocomplete: 'off', dataset: { k: 'mk-at' } });
+    const setAt = () => { const x = live(); if (x) atIn.value = fmtTime(x.t); };
+    atIn.addEventListener('change', () => {
+      const v = parseTime(atIn.value);
+      const x = live();
+      if (x && Number.isFinite(v)) {
+        const t = Math.min(Math.max(v, 0), showDuration(store.get().show));
+        if (Math.abs(t - x.t) > EPS) editMarker('Move marker', (y) => { y.t = t; });
+      }
+      setAt();
+    });
+    atIn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); atIn.blur(); } else if (e.key === 'Escape') { setAt(); atIn.blur(); }
+    });
+    body.appendChild(h('div', { class: 'll-insp-sec ll-insp-time' }, field('At', atIn)));
+    setAt();
+
+    const warns = h('div', { class: 'll-insp-warns' });
+    body.appendChild(warns);
+    syncs.push(() => {
+      const x = live();
+      if (!x) return;
+      const bb = barBeatAt(store.get().show, x.t);
+      rangeEl.textContent = `At ${fmtTime(x.t)}${store.get().show.segments.length ? `, bar ${bb.bar}, beat ${bb.beat}` : ''}`;
+      if (!isFocused(atIn)) atIn.value = fmtTime(x.t);
+      if (!isFocused(name)) name.value = x.name || '';
+      clear(warns);
+      const list = markerWarnings(store.get().show, ctx.api?.getStates?.() || null).filter((w) => w.markerId === markerId);
+      if (list.length) {
+        warns.appendChild(h('div', { class: `ll-note ll-note--warn` }, icon('alert', 16),
+          h('div', null, list.map((w) => h('p', null, w.message)))));
+      }
+    });
+
+    el.appendChild(h('div', { class: 'll-insp-actions', dataset: { k: 'actions' } },
+      h('button', {
+        type: 'button', class: 'll-btn ll-btn--danger', dataset: { act: 'delete' },
+        onClick: () => {
+          store.update((d) => { d.markers = (d.markers || []).filter((x) => x.id !== markerId); }, { label: 'Delete marker' });
+          store.set({ sel: { clipIds: [], trackId: null, markerId: null } });
+        },
+      }, icon('trash', 16), 'Delete')));
   }
 
   // ------------------------------------------------------------- timing

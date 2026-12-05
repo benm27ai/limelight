@@ -7,6 +7,7 @@ import {
 import { hexToRgb, pairChannels } from './color.js';
 import { commands, degraded } from './effects.js';
 import { resolveTimeline } from './render.js';
+import { pickCall } from './markers.js';
 
 const GAP_JOIN = 0.05;
 const MERGE_MS = 5;
@@ -165,6 +166,28 @@ export function compile(show) {
     });
   }
 
+  // Home Assistant markers go to the song playing at their time (the last song if exactly at the end)
+  const markerCues = segs.map(() => []);
+  for (const m of show.markers || []) {
+    if (!Number.isFinite(m.t) || m.t < 0 || m.t > duration + 1e-6) continue;
+    let si = segIndexAt(m.t);
+    if (si < 0) si = segs.length - 1;
+    if (si < 0) continue;
+    const t = round3(Math.min(Math.max(m.t - segs[si].showStart, 0), segs[si].dur));
+    if (m.kind === 'reveal') {
+      const a = pickCall(m.a);
+      const b = pickCall(m.b);
+      const rehearsal = pickCall(m.rehearsal);
+      if (!a && !b && !rehearsal) continue;
+      markerCues[si].push({
+        t, service: '', entity_ids: [], data: {}, marker: true, reveal: { kind: 'pick', a, b, rehearsal },
+      });
+    } else {
+      const call = pickCall(m.run);
+      if (call) markerCues[si].push({ t, ...call, marker: true });
+    }
+  }
+
   // finish each segment: resolve conflicts, sort, merge, write cues
   const perSecond = new Array(Math.max(0, Math.ceil(duration))).fill(0);
   segs.forEach((seg, si) => {
@@ -203,6 +226,9 @@ export function compile(show) {
       if (m.reveal) cue.reveal = m.reveal;
       return cue;
     });
+    // Home Assistant markers: no lead, never merged with light cues, kept in time order
+    seg.cues.push(...markerCues[si]);
+    seg.cues.sort((x, y) => x.t - y.t);
     for (const cue of seg.cues) {
       if (!perSecond.length) break;
       const idx = Math.min(perSecond.length - 1, Math.max(0, Math.floor(seg.showStart + cue.t)));

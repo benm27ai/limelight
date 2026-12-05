@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
@@ -733,3 +734,128 @@ async def test_muted_speaker_is_unmuted_at_start(hass, rig):
     await wait_state(rig.engine, "finished")
     mutes = rig.calls("media_player", "volume_mute")
     assert [m["is_volume_muted"] for m in mutes] == [False]
+
+
+# --------------------------------------------------------------- markers
+
+
+def marker(t, service="scene.turn_on", entity="scene.party", **data):
+    return {"t": t, "service": service, "entity_ids": [entity], "data": data, "marker": True}
+
+
+def call(service, entity, **data):
+    return {"service": service, "entity_ids": [entity], "data": data}
+
+
+def pick_reveal(t=0.05, rehearsal=True):
+    return {
+        "t": t, "service": "", "entity_ids": [], "data": {}, "marker": True,
+        "reveal": {
+            "kind": "pick",
+            "a": call("scene.turn_on", "scene.pink_tree"),
+            "b": call("light.turn_on", "light.tree", effect="Blue sparkle"),
+            "rehearsal": call("scene.turn_on", "scene.gold_tree") if rehearsal else None,
+        },
+    }
+
+
+@pytest.fixture
+def scenes(hass):
+    return {
+        "scene": async_mock_service(hass, "scene", "turn_on"),
+        "script": async_mock_service(hass, "script", "turn_on"),
+        "automation": async_mock_service(hass, "automation", "trigger"),
+    }
+
+
+async def test_run_markers_call_their_service_on_time(hass, rig, scenes):
+    cues = [
+        marker(0.1),
+        marker(0.15, "script.turn_on", "script.confetti"),
+        marker(0.2, "automation.trigger", "automation.party_mode"),
+        marker(0.25, "light.turn_on", "light.tree", effect="Night Sky"),
+    ]
+    await save(rig, [seg(dur=0.4, cues=cues)])
+    await rig.engine.async_start("s1", rehearsal=True)
+    await wait_state(rig.engine, "finished")
+    assert [c.data["entity_id"] for c in scenes["scene"]] == [["scene.party"]]
+    assert [c.data["entity_id"] for c in scenes["script"]] == [["script.confetti"]]
+    assert [c.data["entity_id"] for c in scenes["automation"]] == [["automation.party_mode"]]
+    assert rig.light_on[0].data == {"entity_id": ["light.tree"], "effect": "Night Sky"}
+    (t, _), = rig.timeline_since_play("scene", "turn_on")
+    assert t == pytest.approx(0.1, abs=0.06)
+
+
+@pytest.mark.parametrize("choice", ["a", "b"])
+async def test_reveal_marker_runs_the_sealed_pick_once(hass, rig, scenes, choice):
+    await save(rig, [seg(dur=0.3, cues=[pick_reveal()])])
+    await rig.storage.async_set_choice("s1", choice)
+    await rig.engine.async_start("s1")
+    await wait_state(rig.engine, "finished")
+    await asyncio.sleep(0.7)  # past RESEND_DURATION: a pick is never re-sent
+    if choice == "a":
+        assert [c.data["entity_id"] for c in scenes["scene"]] == [["scene.pink_tree"]]
+        assert rig.light_on == []
+    else:
+        assert scenes["scene"] == []
+        assert [c.data for c in rig.light_on] == [{"entity_id": ["light.tree"], "effect": "Blue sparkle"}]
+    msg = rig.engine.status()["message"].lower()
+    assert "pink" not in msg and "blue" not in msg
+
+
+async def test_reveal_marker_uses_rehearsal_pick_in_rehearsal_and_when_unsealed(hass, rig, scenes):
+    await save(rig, [seg(dur=0.2, cues=[pick_reveal()])])
+    await rig.storage.async_set_choice("s1", "a")
+    await rig.engine.async_start("s1", rehearsal=True)
+    await wait_state(rig.engine, "finished")
+    assert [c.data["entity_id"] for c in scenes["scene"]] == [["scene.gold_tree"]]
+    assert "rehearsal" in rig.engine.status()["message"].lower()
+
+    await rig.storage.async_clear_choice("s1")
+    await rig.engine.async_start("s1")
+    await wait_state(rig.engine, "finished")
+    assert [c.data["entity_id"] for c in scenes["scene"]] == [["scene.gold_tree"], ["scene.gold_tree"]]
+    assert "sealed" in rig.engine.status()["message"].lower()
+
+
+async def test_reveal_marker_without_rehearsal_pick_does_nothing_in_rehearsal(hass, rig, scenes):
+    await save(rig, [seg(dur=0.2, cues=[pick_reveal(rehearsal=False)])])
+    await rig.storage.async_set_choice("s1", "b")
+    await rig.engine.async_start("s1", rehearsal=True)
+    await wait_state(rig.engine, "finished")
+    assert scenes["scene"] == [] and rig.light_on == []
+
+
+async def test_reveal_now_runs_the_pick_once_and_resends_colors(hass, rig, scenes):
+    cues = [pick_reveal(1.5), reveal_cues(1.5)[0]]
+    await save(rig, [seg(0, 0.0, 2.0, cues=cues)])
+    await rig.storage.async_set_choice("s1", "a")
+    await rig.engine.async_start("s1")
+    await wait_state(rig.engine, "running")
+    await rig.engine.async_reveal_now()
+    await asyncio.sleep(0.7)
+    assert [c.data["entity_id"] for c in scenes["scene"]] == [["scene.pink_tree"]]
+    assert len([c for c in rig.light_on if "rgb_color" in c.data]) == 1 + 5
+
+
+async def test_starting_later_skips_earlier_markers(hass, rig, scenes):
+    cues = [marker(0.1), on(0.2, brightness=3), marker(0.6, entity="scene.finale")]
+    await save(rig, [seg(0, 0.0, 1.0, in_=10.0, cues=cues)])
+    await rig.engine.async_start("s1", rehearsal=True, from_t=0.4)
+    await wait_state(rig.engine, "finished")
+    assert [c.data["entity_id"] for c in scenes["scene"]] == [["scene.finale"]]
+    assert [c.data["brightness"] for c in rig.light_on] == [3]  # lights still catch up
+
+
+async def test_failed_reveal_pick_does_not_name_it_in_the_log(hass, rig, caplog):
+    # No script service is registered, so Home Assistant refuses the call.
+    cue = pick_reveal()
+    cue["reveal"]["a"] = call("script.turn_on", "script.pink_tree")
+    await save(rig, [seg(dur=0.2, cues=[cue])])
+    await rig.storage.async_set_choice("s1", "a")
+    await rig.engine.async_start("s1")
+    await wait_state(rig.engine, "finished")
+    # Home Assistant's own log, at the levels it keeps (the test harness logs storage at DEBUG).
+    logged = [f"{r.getMessage()} {r.exc_text or ''}" for r in caplog.records if r.levelno >= logging.INFO]
+    assert any("reveal marker could not run" in m for m in logged)
+    assert not any("pink_tree" in m for m in logged)

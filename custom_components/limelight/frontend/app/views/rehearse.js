@@ -2,6 +2,7 @@
 
 import { h, icon, clear, field, slider } from '../ui.js';
 import { validateShow, showEntities, entitiesOf, showDuration } from '../../core/model.js';
+import { markerWarnings } from '../../core/markers.js';
 import { fmtTime, fmtClock } from '../../core/time.js';
 
 export const meta = { id: 'rehearse', title: 'Rehearse' };
@@ -374,7 +375,9 @@ export function mount(root, ctx) {
     canvas.setAttribute('aria-label', hl.peak > 0
       ? `Commands per second across the show. The busiest second has ${hl.peak} commands at ${fmtClock(hl.peakAt)}.`
       : 'Commands per second across the show. Nothing is scheduled yet.');
-    const rows = groupWarnings(hl.warnings);
+    let markerRows = [];
+    try { markerRows = markerWarnings(show, api.getStates()); } catch (e) { console.warn(e); }
+    const rows = groupWarnings([...(hl.warnings || []), ...markerRows]);
     if (!rows.length) {
       healthWarns.appendChild(h('div', { class: 'll-note ll-note--ok' }, icon('check'), 'No warnings. Every light can keep up.'));
     } else {

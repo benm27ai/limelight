@@ -2,6 +2,7 @@
 
 import { h, icon, clear, segmented } from '../ui.js';
 import { showDuration } from '../../core/model.js';
+import { markerWarnings } from '../../core/markers.js';
 import { createInspector, styles as inspectorStyles } from './inspector.js';
 import { fmtTime, fmtClock, barBeatAt, sectionAt } from '../../core/time.js';
 import { scaleHex } from '../../core/color.js';
@@ -313,8 +314,10 @@ export function mount(root, ctx) {
     let health = null;
     try { health = ctx.compiled?.()?.health || null; } catch { health = null; }
     if (!health) { healthBtn.hidden = true; return; }
+    let all = health.warnings || [];
+    try { all = all.concat(markerWarnings(store.get().show, ctx.api?.getStates?.() || null)); } catch { /* ignore */ }
     // count distinct messages, ignoring numbers, so one problem repeated on many rows counts once
-    const warnings = new Set((health.warnings || []).map((w) => String(w.message || '').replace(/\d+(\.\d+)?/g, '#'))).size;
+    const warnings = new Set(all.map((w) => String(w.message || '').replace(/\d+(\.\d+)?/g, '#'))).size;
     const good = health.peak <= 10 && warnings === 0;
     healthBtn.hidden = false;
     healthBtn.dataset.state = good ? 'good' : 'warn';

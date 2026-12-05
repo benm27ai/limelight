@@ -9,6 +9,7 @@ import { h, icon, clear } from '../ui.js';
 import * as model from '../../core/model.js';
 import * as time from '../../core/time.js';
 import { mixHex, hexToRgb, resolveColor } from '../../core/color.js';
+import { markerName } from '../../core/markers.js';
 
 const LOOK_TYPE = 'application/x-limelight-look';
 const MIN_DUR = 0.25;
@@ -119,6 +120,21 @@ export const styles = `
 .ll-tl-menu button[disabled] { opacity: .4; cursor: not-allowed; }
 .ll-tl-menu button.is-danger { color: var(--ll-bad); }
 .ll-tl-menu .ll-tl-menuhead { padding: 6px 12px 2px; font-size: 11.5px; color: var(--ll-text-3); }
+
+.ll-tl-lane--markers { border-bottom: 1px solid var(--ll-line-strong); }
+.ll-tl-lane--markers .ll-tl-label { background: #171A24; }
+.ll-tl-lane--markers .ll-tl-content { background: rgba(95,212,168,.035); }
+.ll-tl-mk { position: absolute; top: 7px; height: calc(var(--ll-tl-lane) - 14px); max-width: 230px; display: flex; align-items: center; gap: 6px;
+  padding: 0 9px 0 7px; border-left: 3px solid var(--ll-ok); border-radius: 0 8px 8px 0; background: #1F2A2A; color: var(--ll-text);
+  font-size: 12px; font-weight: 600; white-space: nowrap; cursor: grab; touch-action: none; z-index: 1;
+  box-shadow: inset 0 0 0 1px rgba(95,212,168,.35); }
+.ll-tl-mk > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.ll-tl-mk > .ll-icon { flex: none; color: var(--ll-ok); pointer-events: none; }
+.ll-tl-mk--reveal { border-left-color: var(--ll-sealed); background: #251F36; box-shadow: inset 0 0 0 1px rgba(183,155,255,.45); }
+.ll-tl-mk--reveal > .ll-icon { color: var(--ll-sealed); }
+.ll-tl-mk--empty { opacity: .7; border-left-style: dashed; }
+.ll-tl-mk.is-sel { outline: 2px solid var(--ll-accent); outline-offset: 0; z-index: 2; }
+.ll-tl-mk.is-dragging { z-index: 20; cursor: grabbing; box-shadow: 0 6px 18px rgba(0,0,0,.55); }
 `;
 
 // ------------------------------------------------------------------ helpers
@@ -169,7 +185,9 @@ export function createTimeline(host, ctx) {
   let clipboard = []; // [{trackId, clip}]
   let menu = null; // {el, anchor, close}
   const clipEls = new Map();
-  let laneEls = []; // content cells, in track order
+  const markerEls = new Map();
+  let mdrag = null; // pointer gesture on a marker
+  let laneEls = []; // content cells, in track order (not the marker row)
   let scrubbing = null;
 
   const LABEL = () => (narrow ? 104 : 170);
@@ -232,7 +250,11 @@ export function createTimeline(host, ctx) {
 
   function setSel(clipIds, trackId) {
     const cur = st().sel;
-    store.set({ sel: { clipIds, trackId: trackId === undefined ? cur.trackId : trackId } });
+    store.set({ sel: { clipIds, trackId: trackId === undefined ? cur.trackId : trackId, markerId: null } });
+  }
+
+  function setMarkerSel(markerId) {
+    store.set({ sel: { clipIds: [], trackId: null, markerId } });
   }
 
   function focusRoot() {
@@ -433,10 +455,41 @@ export function createTimeline(host, ctx) {
       h('div', { class: 'll-tl-lbltext' }, h('div', { class: 'll-tl-lblname', title: name }, name), sub), btn);
   }
 
+  function renderMarkers(show) {
+    markerEls.clear();
+    const states = ctx.api?.getStates?.() || {};
+    const content = h('div', { class: 'll-tl-content', dataset: { markers: '1' } });
+    for (const m of show.markers || []) {
+      const name = markerName(m, states);
+      const empty = m.kind === 'reveal' ? !(m.a && m.b) : !(m.run && m.run.entity);
+      const el = h('div', {
+        class: `ll-tl-mk ll-tl-mk--${m.kind === 'reveal' ? 'reveal' : 'run'}${empty ? ' ll-tl-mk--empty' : ''}`,
+        role: 'button', tabindex: -1, dataset: { id: m.id },
+        title: `${name} at ${time.fmtTime(m.t)}`,
+        attrs: { 'aria-label': `${m.kind === 'reveal' ? 'Reveal marker' : 'Marker'} ${name} at ${time.fmtTime(m.t)}`, 'aria-pressed': 'false' },
+        style: { left: `${px(m.t)}px` },
+      }, icon(m.kind === 'reveal' ? 'lock' : 'bolt', 14), h('span', null, name));
+      markerEls.set(m.id, el);
+      content.appendChild(el);
+    }
+    const addBtn = h('button', {
+      type: 'button', class: 'll-tl-menubtn', title: 'Add a marker at the playhead',
+      attrs: { 'aria-label': 'Add a Home Assistant marker at the playhead' },
+      onClick: (e) => { e.stopPropagation(); addMarkerAt(st().t, false); },
+    }, icon('plus', 16));
+    const label = h('div', { class: 'll-tl-label' },
+      h('div', { class: 'll-tl-lbltext' },
+        h('div', { class: 'll-tl-lblname', title: 'Home Assistant' }, 'Home Assistant'),
+        h('div', { class: 'll-tl-lblsub', title: 'Scenes, scripts, automations and light effects' }, 'Scenes and effects')),
+      addBtn);
+    lanesRows.appendChild(h('div', { class: 'll-tl-lane ll-tl-row ll-tl-lane--markers' }, label, content));
+  }
+
   function renderLanes(show) {
     clear(lanesRows);
     clipEls.clear();
     laneEls = [];
+    renderMarkers(show);
     const revealColor = ctx.revealColor ? ctx.revealColor() : show.reveal.rehearsalColor;
     show.tracks.forEach((track, i) => {
       const content = h('div', { class: 'll-tl-content', dataset: { track: track.id } });
@@ -491,6 +544,11 @@ export function createTimeline(host, ctx) {
       const on = ids.has(id);
       el.classList.toggle('is-sel', on);
       el.setAttribute('aria-pressed', String(on));
+    }
+    const mk = st().sel.markerId;
+    for (const [id, el] of markerEls) {
+      el.classList.toggle('is-sel', id === mk);
+      el.setAttribute('aria-pressed', String(id === mk));
     }
   }
 
@@ -611,7 +669,7 @@ export function createTimeline(host, ctx) {
   function drawGrid(show) {
     const zoom = st().zoom;
     const left = scroll.scrollLeft;
-    const H = show.tracks.length * LANE();
+    const H = (show.tracks.length + 1) * LANE(); // + the Home Assistant row
     gridCanvas.hidden = H === 0;
     gridCanvas.style.marginBottom = `-${H}px`;
     if (H === 0) return;
@@ -827,9 +885,85 @@ export function createTimeline(host, ctx) {
     const laneEl = e.target.closest ? e.target.closest('.ll-tl-content') : null;
     if (!laneEl) return;
     lastUserInput = performance.now();
-    const clipEl = e.target.closest('.ll-tl-clip');
-    if (clipEl) startClipGesture(e, clipEl, laneEl);
+    const mkEl = laneEl.dataset.markers ? e.target.closest('.ll-tl-mk') : null;
+    const clipEl = laneEl.dataset.markers ? null : e.target.closest('.ll-tl-clip');
+    if (mkEl) startMarkerGesture(e, mkEl);
+    else if (clipEl) startClipGesture(e, clipEl, laneEl);
     else bg = { x: e.clientX, y: e.clientY, moved: false, laneEl, pointerId: e.pointerId, id: e.pointerId };
+  }
+
+  // ----------------------------------------------------- marker gestures
+  function startMarkerGesture(e, mkEl) {
+    const id = mkEl.dataset.id;
+    const m = (showOf().markers || []).find((x) => x.id === id);
+    if (!m) return;
+    if (st().sel.markerId !== id) setMarkerSel(id);
+    mdrag = { pointerId: e.pointerId, x0: e.clientX, started: false, id, t0: m.t, t: m.t };
+    try { lanesRows.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    if (e.pointerType === 'mouse') e.preventDefault();
+  }
+
+  function moveMarkerDrag(e) {
+    const dxPx = e.clientX - mdrag.x0;
+    if (!mdrag.started) {
+      if (Math.abs(dxPx) < DRAG_PX) return;
+      mdrag.started = true;
+      rootEl.classList.add('is-dragging');
+      markerEls.get(mdrag.id)?.classList.add('is-dragging');
+    }
+    mdrag.t = clamp(snapT(mdrag.t0 + dxPx / st().zoom, e.altKey), 0, totalOf());
+    const el = markerEls.get(mdrag.id);
+    if (el) el.style.left = `${px(mdrag.t)}px`;
+  }
+
+  function endMarkerDrag(commit) {
+    const d = mdrag;
+    mdrag = null;
+    rootEl.classList.remove('is-dragging');
+    try { lanesRows.releasePointerCapture(d.pointerId); } catch { /* ignore */ }
+    if (!d.started) return;
+    if (commit && Math.abs(d.t - d.t0) > EPS) {
+      store.update((dr) => {
+        const m = (dr.markers || []).find((x) => x.id === d.id);
+        if (m) m.t = d.t;
+      }, { label: 'Move marker' });
+    } else renderAll();
+  }
+
+  function addMarkerAt(rawT, alt) {
+    const t = snapT(clamp(rawT, 0, totalOf()), alt);
+    const marker = model.newMarker({ t });
+    store.update((d) => {
+      if (!Array.isArray(d.markers)) d.markers = [];
+      d.markers.push(marker);
+      d.markers.sort((a, b) => a.t - b.t);
+    }, { label: 'Add marker' });
+    setMarkerSel(marker.id);
+  }
+
+  function deleteMarker(id) {
+    store.update((d) => { d.markers = (d.markers || []).filter((m) => m.id !== id); }, { label: 'Delete marker' });
+    setMarkerSel(null);
+  }
+
+  function nudgeMarker(dir) {
+    const show = showOf();
+    const m = (show.markers || []).find((x) => x.id === st().sel.markerId);
+    if (!m) return false;
+    const loc = model.locate(show, m.t);
+    const beat = loc.segment ? time.beatDur(loc.segment) : 0.5;
+    let t = m.t + dir * (st().snap === 'bar' && loc.segment ? beat * (loc.segment.beatsPerBar || 4) : beat);
+    if (st().snap !== 'off') {
+      const snapped = time.snapTime(show, t, st().snap);
+      if (Math.abs(snapped - m.t) > EPS && Math.sign(snapped - m.t) === dir) t = snapped;
+    }
+    t = clamp(t, 0, totalOf());
+    if (Math.abs(t - m.t) < EPS) return true;
+    store.update((d) => {
+      const x = (d.markers || []).find((y) => y.id === m.id);
+      if (x) x.t = t;
+    }, { label: 'Nudge marker' });
+    return true;
   }
 
   function startClipGesture(e, clipEl, laneEl) {
@@ -864,6 +998,7 @@ export function createTimeline(host, ctx) {
     if (bg && e.pointerId === bg.pointerId && !drag) {
       if (Math.hypot(e.clientX - bg.x, e.clientY - bg.y) > DRAG_PX) bg.moved = true;
     }
+    if (mdrag && e.pointerId === mdrag.pointerId) { moveMarkerDrag(e); return; }
     if (!drag || e.pointerId !== drag.pointerId) return;
     const dxPx = e.clientX - drag.x0;
     const dyPx = e.clientY - drag.y0;
@@ -973,6 +1108,7 @@ export function createTimeline(host, ctx) {
   }
 
   function onPointerUp(e) {
+    if (mdrag && e.pointerId === mdrag.pointerId) { endMarkerDrag(true); return; }
     if (drag && e.pointerId === drag.pointerId) { endDrag(true, e); return; }
     if (bg && e.pointerId === bg.pointerId) {
       const b = bg;
@@ -983,6 +1119,7 @@ export function createTimeline(host, ctx) {
   }
 
   function onPointerCancel(e) {
+    if (mdrag && e.pointerId === mdrag.pointerId) endMarkerDrag(false);
     if (drag && e.pointerId === drag.pointerId) endDrag(false, e);
     if (bg && e.pointerId === bg.pointerId) bg = null;
   }
@@ -990,12 +1127,13 @@ export function createTimeline(host, ctx) {
   function emptyLaneTap(e, laneEl) {
     const rect = laneEl.getBoundingClientRect();
     const t = clamp((e.clientX - rect.left) / st().zoom, 0, totalOf());
-    if (!(e.shiftKey || e.metaKey || e.ctrlKey) && st().sel.clipIds.length) setSel([], null);
+    if (!(e.shiftKey || e.metaKey || e.ctrlKey) && (st().sel.clipIds.length || st().sel.markerId)) setSel([], null);
     const now = e.timeStamp || performance.now();
-    const trackId = laneEl.dataset.track;
+    const trackId = laneEl.dataset.markers ? '__markers' : laneEl.dataset.track;
     if (lastTap && lastTap.trackId === trackId && now - lastTap.time < 450 && Math.abs(e.clientX - lastTap.x) < 14) {
       lastTap = null;
-      addClipAt(trackId, t, e.altKey);
+      if (laneEl.dataset.markers) addMarkerAt(t, e.altKey);
+      else addClipAt(trackId, t, e.altKey);
       return;
     }
     lastTap = { time: now, x: e.clientX, trackId };
@@ -1033,7 +1171,7 @@ export function createTimeline(host, ctx) {
   function onDragOver(e) {
     if (!hasLook(e)) return;
     const laneEl = e.target.closest ? e.target.closest('.ll-tl-content') : null;
-    if (!laneEl) return;
+    if (!laneEl || laneEl.dataset.markers) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     clearDropMarks();
@@ -1047,7 +1185,7 @@ export function createTimeline(host, ctx) {
     if (!hasLook(e)) return;
     const laneEl = e.target.closest ? e.target.closest('.ll-tl-content') : null;
     clearDropMarks();
-    if (!laneEl) return;
+    if (!laneEl || laneEl.dataset.markers) return;
     e.preventDefault();
     const lookId = e.dataTransfer.getData(LOOK_TYPE);
     const show = showOf();
@@ -1200,11 +1338,16 @@ export function createTimeline(host, ctx) {
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key;
     if (key === 'Escape') {
+      if (mdrag) { e.preventDefault(); endMarkerDrag(false); return; }
       if (drag) { e.preventDefault(); endDrag(false, e); return; }
-      if (st().sel.clipIds.length) { e.preventDefault(); setSel([], null); }
+      if (st().sel.clipIds.length || st().sel.markerId) { e.preventDefault(); setSel([], null); }
       return;
     }
-    if (drag) return;
+    if (drag || mdrag) return;
+    if (st().sel.markerId && !mod && !e.altKey) {
+      if (key === 'Delete' || key === 'Backspace') { e.preventDefault(); deleteMarker(st().sel.markerId); return; }
+      if (key === 'ArrowLeft' || key === 'ArrowRight') { if (nudgeMarker(key === 'ArrowRight' ? 1 : -1)) e.preventDefault(); return; }
+    }
     if ((key === 'Delete' || key === 'Backspace') && !mod) {
       if (st().sel.clipIds.length) { e.preventDefault(); deleteSelected(); }
     } else if (mod && (key === 'd' || key === 'D')) {

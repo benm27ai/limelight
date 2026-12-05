@@ -28,6 +28,17 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const COLOR_MODES = new Set(['rgb', 'rgbw', 'rgbww', 'hs', 'xy']);
 
+// Pretend scenes: what each one does to the pretend lights.
+const FAKE_SCENES = {
+  'scene.tree_pink_sparkle': { name: 'Tree pink sparkle', lights: { 'light.christmas_tree': { rgb_color: [255, 111, 177], effect: 'Pink sparkle' } } },
+  'scene.tree_blue_sparkle': { name: 'Tree blue sparkle', lights: { 'light.christmas_tree': { rgb_color: [88, 182, 255], effect: 'Blue sparkle' } } },
+  'scene.tree_gold': { name: 'Tree gold', lights: { 'light.christmas_tree': { rgb_color: [255, 198, 74] } } },
+  'scene.living_room_bright': {
+    name: 'Living room bright',
+    lights: { 'light.floor_lamp': { rgb_color: [255, 236, 210] }, 'light.side_lamp': { rgb_color: [255, 236, 210] }, 'light.reading_lamp': { rgb_color: [255, 236, 210] } },
+  },
+};
+
 function fakeEntities() {
   const light = (id, name, modes, on = false, extra = {}) => ({
     entity_id: id,
@@ -41,7 +52,7 @@ function fakeEntities() {
   });
   const plug = (id, name, on = false) => ({ entity_id: id, state: on ? 'on' : 'off', attributes: { friendly_name: name } });
   const list = [
-    light('light.christmas_tree', 'Christmas tree', ['rgb'], true),
+    light('light.christmas_tree', 'Christmas tree', ['rgb'], true, { effect_list: ['off', 'Rainbow', 'Pink sparkle', 'Blue sparkle', 'Night sky'], effect: null }),
     light('light.hue_lightstrip_outdoor_1', 'TV strip', ['xy'], true),
     light('light.floor_lamp', 'Floor lamp', ['xy'], true),
     light('light.side_lamp', 'Side lamp', ['hs'], false),
@@ -53,6 +64,11 @@ function fakeEntities() {
     light('light.porch', 'Porch light', ['onoff'], false),
     plug('switch.tree_plug_pink', 'Tree plug pink'),
     plug('switch.tree_plug_blue', 'Tree plug blue'),
+    ...Object.entries(FAKE_SCENES).map(([id, sc]) => ({
+      entity_id: id, state: 'unknown', attributes: { friendly_name: sc.name, entity_id: Object.keys(sc.lights) },
+    })),
+    { entity_id: 'script.confetti_cannon', state: 'off', attributes: { friendly_name: 'Confetti cannon' } },
+    { entity_id: 'automation.party_mode', state: 'on', attributes: { friendly_name: 'Party mode' } },
     {
       entity_id: 'media_player.living_room', state: 'idle',
       attributes: {
@@ -141,6 +157,8 @@ export function createMockApi() {
             else if (data.brightness_pct != null) attrs.brightness = clamp(Math.round(data.brightness_pct * 2.55), 1, 255);
             else if (e.attributes.brightness == null) attrs.brightness = 255;
           }
+          if (data.effect != null && Array.isArray(e.attributes.effect_list)) attrs.effect = String(data.effect);
+          else if (Array.isArray(data.rgb_color) && e.attributes.effect) attrs.effect = null;
           if (colorable && Array.isArray(data.rgb_color)) {
             attrs.rgb_color = data.rgb_color.map((n) => clamp(Math.round(n), 0, 255));
             attrs.color_mode = modes.find((m) => COLOR_MODES.has(m));
@@ -150,6 +168,17 @@ export function createMockApi() {
           }
         }
         setEntity(id, { state: 'on', attributes: attrs });
+      }
+      return;
+    }
+    if (domain === 'scene' && service === 'turn_on') {
+      for (const id of ids) {
+        const sc = FAKE_SCENES[id];
+        if (!sc) continue;
+        for (const [light, attrs] of Object.entries(sc.lights)) {
+          applyService('light', 'turn_on', { entity_id: light, brightness: 230, ...attrs });
+        }
+        setEntity(id, { state: new Date().toISOString() });
       }
       return;
     }
@@ -190,6 +219,17 @@ export function createMockApi() {
 
   /** Apply one cue to the fake lights. */
   function fireCue(cue, seg) {
+    if (cue.reveal && cue.reveal.kind === 'pick') {
+      const choice = run.rehearsal ? null : sealedChoice(run.show.id);
+      if (run.rehearsal) status.message = 'Rehearsal: the reveal marker used its rehearsal choice.';
+      else if (!choice) status.message = 'Nothing is sealed, so the reveal marker used its rehearsal choice.';
+      const call = choice ? cue.reveal[choice] : cue.reveal.rehearsal;
+      if (call && call.service) {
+        const [d, sv] = call.service.split('.');
+        applyService(d, sv, { ...(call.data || {}), entity_id: call.entity_ids });
+      }
+      return; // runs once: never re-sent
+    }
     const [domain, service] = cue.service.split('.');
     if (!cue.reveal) {
       applyService(domain, service, { ...(cue.data || {}), entity_id: cue.entity_ids });
@@ -364,7 +404,7 @@ export function createMockApi() {
       const last = new Map();
       while (run.cursor < cues.length && cues[run.cursor].at < start) {
         const item = cues[run.cursor++];
-        if (item.cue.reveal) continue;
+        if (item.cue.reveal || item.cue.marker) continue; // markers before the start are skipped
         for (const id of item.cue.entity_ids) last.set(id, item);
       }
       for (const item of new Set(last.values())) fireCue(item.cue, null);

@@ -4,6 +4,9 @@ import { locate, showDuration } from '../core/model.js';
 import { beatTimesInRange, barBeatAt } from '../core/time.js';
 
 const DB_NAME = 'limelight-audio';
+// A song reading this far behind the playhead means the sound really is elsewhere (a stall or
+// a seek), so the playhead jumps to it. Smaller differences are just the reading being stale.
+const RESYNC_S = 0.25;
 const DB_STORE = 'files';
 
 // ------------------------------------------------------------------ IndexedDB
@@ -101,6 +104,11 @@ export function createTransport(store) {
   let curIndex = -1; // segment the transport is currently playing
   let waitingSince = 0; // performance.now() when we asked the song to play and it has not sounded yet
   let clickedUpTo = 0; // show time up to which clicks are scheduled
+  // The <audio> clock only updates every so often (in Safari, a few times a second), so copying it
+  // every frame makes the playhead freeze and jump. Instead the playhead runs on the wall clock,
+  // pinned to the freshest song readings: envOff = show time minus wall time (s).
+  let envOff = null;
+  let lastReading = NaN;
 
   function setUrl(segmentId, blob) {
     const old = urls.get(segmentId);
@@ -160,6 +168,8 @@ export function createTransport(store) {
   function startSong(loc) {
     curIndex = loc.index;
     waitingSince = 0;
+    envOff = null;
+    lastReading = NaN;
     const id = loc.segment.id;
     const url = urls.get(id);
     if (!url) {
@@ -238,13 +248,29 @@ export function createTransport(store) {
         startSong(loc);
       } else if (songIsLive(loc.segment)) {
         // Follow the audio: the playhead shows what is being heard.
-        const heard = loc.showStart + (player.currentTime - loc.segment.in);
-        if (Number.isFinite(heard) && heard >= loc.showStart - 0.05) {
-          t = Math.max(0, heard);
-          t0 = t;
-          wall0 = now;
+        const reading = player.currentTime;
+        const heard = loc.showStart + (reading - loc.segment.in);
+        if (Number.isFinite(heard) && heard >= loc.showStart - 0.05 && reading !== lastReading) {
+          // The first reading is only where we asked it to start; once the clock moves, the
+          // sound has begun.
+          const moving = Number.isFinite(lastReading);
+          lastReading = reading;
+          if (moving) {
+            // A reading can be stale but is never ahead of the sound, so keep the largest offset
+            // seen: the playhead glides at real speed and never steps back, unless the sound
+            // really is behind (a stall), when it jumps to it.
+            const off = heard - now / 1000;
+            if (envOff === null || off > envOff || envOff - off > RESYNC_S) envOff = off;
+          }
         }
-        waitingSince = 0;
+        if (envOff !== null) {
+          t = Math.max(0, now / 1000 + envOff);
+          waitingSince = 0;
+        } else if (waitingSince && now - waitingSince < 2500) {
+          t = t0; // until the song's clock moves, hold the playhead so they start together
+        }
+        t0 = t;
+        wall0 = now;
       } else if (waitingSince && now - waitingSince < 2500) {
         // Asked to play but not sounding yet: hold the playhead so they start together.
         t = t0;
@@ -276,6 +302,8 @@ export function createTransport(store) {
     t0 = t;
     wall0 = performance.now();
     clickedUpTo = t;
+    envOff = null;
+    lastReading = NaN;
     // Start the song right here, inside the click or key press, so the browser allows it.
     const loc = show ? locate(show, t) : null;
     if (loc && loc.segment) startSong(loc);
