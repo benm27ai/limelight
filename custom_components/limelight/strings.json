@@ -1,0 +1,41 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Limelight",
+        "description": "Limelight plays music-synced light shows. There is nothing to configure. Select submit to add it, then open Limelight in the sidebar."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Limelight is already set up."
+    }
+  },
+  "services": {
+    "start": {
+      "name": "Start show",
+      "description": "Starts a saved show on its speaker.",
+      "fields": {
+        "show_id": {"name": "Show", "description": "The id of the show to run."},
+        "rehearsal": {"name": "Rehearsal", "description": "Show the rehearsal color instead of the sealed reveal color."}
+      }
+    },
+    "stop": {
+      "name": "Stop show",
+      "description": "Stops the running show and pauses the speaker.",
+      "fields": {
+        "house_lights": {"name": "House lights", "description": "Put the lights back the way they were before the show."}
+      }
+    },
+    "reveal_now": {
+      "name": "Reveal now",
+      "description": "Sends the reveal to every light right away."
+    },
+    "nudge": {
+      "name": "Nudge lights",
+      "description": "Moves the lights earlier or later against the music.",
+      "fields": {
+        "delta_ms": {"name": "Milliseconds", "description": "Positive makes lights fire later, negative earlier."}
+      }
+    }
+  }
+}

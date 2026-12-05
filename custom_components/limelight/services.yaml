@@ -1,0 +1,46 @@
+start:
+  name: Start show
+  description: Starts a saved show on its speaker.
+  fields:
+    show_id:
+      name: Show
+      description: The id of the show to run.
+      required: true
+      example: "show_1a2b3c"
+      selector:
+        text:
+    rehearsal:
+      name: Rehearsal
+      description: Show the rehearsal color instead of the sealed reveal color.
+      required: false
+      default: false
+      selector:
+        boolean:
+stop:
+  name: Stop show
+  description: Stops the running show and pauses the speaker.
+  fields:
+    house_lights:
+      name: House lights
+      description: Put the lights back the way they were before the show.
+      required: false
+      default: true
+      selector:
+        boolean:
+reveal_now:
+  name: Reveal now
+  description: Sends the reveal to every light right away. The music keeps playing.
+nudge:
+  name: Nudge lights
+  description: Moves the lights earlier or later against the music.
+  fields:
+    delta_ms:
+      name: Milliseconds
+      description: Positive makes lights fire later, negative earlier.
+      required: true
+      example: 50
+      selector:
+        number:
+          min: -2000
+          max: 2000
+          unit_of_measurement: ms

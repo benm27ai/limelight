@@ -1,0 +1,15 @@
+{
+  "domain": "limelight",
+  "name": "Limelight",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["http", "frontend", "panel_custom", "websocket_api"],
+  "after_dependencies": ["sonos", "media_player", "scene"],
+  "documentation": "https://github.com/example/limelight-ha",
+  "issue_tracker": "https://github.com/example/limelight-ha/issues",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "single_config_entry": true,
+  "requirements": [],
+  "version": "0.2.0"
+}

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limelight demo</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #0D0E13; overflow: hidden; }
+  #host { display: block; height: 100vh; height: 100dvh; }
+</style>
+</head>
+<body>
+<div id="host"></div>
+<script type="module">
+  import { mountApp } from './app/main.js';
+  import { createMockApi } from './app/mock-hass.js';
+  const host = document.getElementById('host');
+  const root = host.attachShadow({ mode: 'open' });
+  window.limelightApp = mountApp(root, { api: createMockApi() });
+</script>
+</body>
+</html>

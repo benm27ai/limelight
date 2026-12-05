@@ -1,0 +1,971 @@
+[
+ {
+  "type": "limelight/engine/subscribe"
+ },
+ {
+  "type": "limelight/shows/save",
+  "show": {
+   "schema": 1,
+   "id": "sh_fixture",
+   "name": "Fixture show",
+   "rev": 0,
+   "updatedAt": "2026-11-24T06:41:16.834Z",
+   "speaker": "media_player.living_room",
+   "volume": 0.4,
+   "musicOffsetMs": 0,
+   "palette": [
+    "#FF6FB1",
+    "#58B6FF",
+    "#FFE3B3",
+    "#FFC64A"
+   ],
+   "reveal": {
+    "a": {
+     "name": "Pink",
+     "color": "#FF6FB1"
+    },
+    "b": {
+     "name": "Blue",
+     "color": "#58B6FF"
+    },
+    "rehearsalColor": "#FFC64A"
+   },
+   "stage": {
+    "photo": null
+   },
+   "fixtures": [
+    {
+     "id": "fx_a",
+     "name": "Lamp",
+     "kind": "rgb",
+     "entity": "light.lamp",
+     "entityA": null,
+     "entityB": null,
+     "speed": "fast",
+     "leadMs": 50,
+     "pin": null
+    },
+    {
+     "id": "fx_t",
+     "name": "Tree",
+     "kind": "pair",
+     "entity": null,
+     "entityA": "switch.tree_pink",
+     "entityB": "switch.tree_blue",
+     "speed": "fast",
+     "leadMs": 0,
+     "pin": null
+    },
+    {
+     "id": "fx_w",
+     "name": "Hall",
+     "kind": "white",
+     "entity": "light.hall",
+     "entityA": null,
+     "entityB": null,
+     "speed": "steady",
+     "leadMs": 100,
+     "pin": null
+    },
+    {
+     "id": "fx_p",
+     "name": "Plug",
+     "kind": "switch",
+     "entity": "switch.plug",
+     "entityA": null,
+     "entityB": null,
+     "speed": "fast",
+     "leadMs": 0,
+     "pin": null
+    }
+   ],
+   "groups": [],
+   "segments": [
+    {
+     "id": "sg_1",
+     "title": "One",
+     "artist": "",
+     "uri": "spotify:track:one",
+     "trackDuration": 200,
+     "in": 0,
+     "out": 4,
+     "bpm": 120,
+     "beatOffset": 0,
+     "beatsPerBar": 4,
+     "sections": [],
+     "peaks": [],
+     "peaksPerSec": 10,
+     "gapLook": "blackout"
+    },
+    {
+     "id": "sg_2",
+     "title": "Two",
+     "artist": "",
+     "uri": "spotify:track:two",
+     "trackDuration": 180,
+     "in": 10,
+     "out": 14,
+     "bpm": 120,
+     "beatOffset": 0,
+     "beatsPerBar": 4,
+     "sections": [],
+     "peaks": [],
+     "peaksPerSec": 10,
+     "gapLook": "blackout"
+    }
+   ],
+   "tracks": [
+    {
+     "id": "tr_dszdnwb",
+     "target": {
+      "type": "fixture",
+      "id": "fx_a"
+     },
+     "clips": [
+      {
+       "id": "c1",
+       "start": 0,
+       "dur": 2,
+       "effect": "hold",
+       "color": "#FF6FB1",
+       "color2": "#58B6FF",
+       "brightness": 0.8,
+       "brightness2": 0.15,
+       "every": 1
+      },
+      {
+       "id": "c2",
+       "start": 2,
+       "dur": 2,
+       "effect": "pulse",
+       "color": "#58B6FF",
+       "color2": "#58B6FF",
+       "brightness": 1,
+       "brightness2": 0.2,
+       "every": 1
+      },
+      {
+       "id": "c3",
+       "start": 6,
+       "dur": 2,
+       "effect": "reveal",
+       "color": "$reveal",
+       "color2": "#58B6FF",
+       "brightness": 1,
+       "brightness2": 0.15,
+       "every": 1
+      }
+     ]
+    },
+    {
+     "id": "tr_dszogce",
+     "target": {
+      "type": "fixture",
+      "id": "fx_t"
+     },
+     "clips": [
+      {
+       "id": "c4",
+       "start": 0,
+       "dur": 3,
+       "effect": "hold",
+       "color": "#FF6FB1",
+       "color2": "#58B6FF",
+       "brightness": 1,
+       "brightness2": 0.15,
+       "every": 1
+      },
+      {
+       "id": "c5",
+       "start": 5,
+       "dur": 3,
+       "effect": "reveal",
+       "color": "$reveal",
+       "color2": "#58B6FF",
+       "brightness": 1,
+       "brightness2": 0.15,
+       "every": 1
+      }
+     ]
+    },
+    {
+     "id": "tr_dszpw6g",
+     "target": {
+      "type": "fixture",
+      "id": "fx_w"
+     },
+     "clips": [
+      {
+       "id": "c6",
+       "start": 1,
+       "dur": 2,
+       "effect": "fade",
+       "color": "#FFE3B3",
+       "color2": "#FFE3B3",
+       "brightness": 0.2,
+       "brightness2": 1,
+       "every": 1
+      }
+     ]
+    },
+    {
+     "id": "tr_dsz54qi",
+     "target": {
+      "type": "fixture",
+      "id": "fx_p"
+     },
+     "clips": [
+      {
+       "id": "c7",
+       "start": 0.5,
+       "dur": 1,
+       "effect": "hold",
+       "color": "#FFFFFF",
+       "color2": "#58B6FF",
+       "brightness": 1,
+       "brightness2": 0.15,
+       "every": 1
+      }
+     ]
+    }
+   ],
+   "looks": [
+    {
+     "id": "lk_candle",
+     "name": "Candlelight",
+     "effect": "hold",
+     "color": "#FFE3B3",
+     "color2": "#FFE3B3",
+     "brightness": 0.25,
+     "brightness2": 0.25,
+     "every": 1
+    },
+    {
+     "id": "lk_a",
+     "name": "Pink",
+     "effect": "hold",
+     "color": "#FF6FB1",
+     "color2": "#FF6FB1",
+     "brightness": 0.9,
+     "brightness2": 0.9,
+     "every": 1
+    },
+    {
+     "id": "lk_b",
+     "name": "Blue",
+     "effect": "hold",
+     "color": "#58B6FF",
+     "color2": "#58B6FF",
+     "brightness": 0.9,
+     "brightness2": 0.9,
+     "every": 1
+    },
+    {
+     "id": "lk_fade",
+     "name": "Pink to blue",
+     "effect": "fade",
+     "color": "#FF6FB1",
+     "color2": "#58B6FF",
+     "brightness": 0.8,
+     "brightness2": 0.8,
+     "every": 1
+    },
+    {
+     "id": "lk_pulse",
+     "name": "Pulse",
+     "effect": "pulse",
+     "color": "#FF6FB1",
+     "color2": "#FF6FB1",
+     "brightness": 1,
+     "brightness2": 0.15,
+     "every": 1
+    },
+    {
+     "id": "lk_twinkle",
+     "name": "Twinkle",
+     "effect": "twinkle",
+     "color": "#FFE3B3",
+     "color2": "#FFE3B3",
+     "brightness": 0.8,
+     "brightness2": 0.3,
+     "every": 1
+    },
+    {
+     "id": "lk_black",
+     "name": "Blackout",
+     "effect": "blackout",
+     "color": "#000000",
+     "color2": "#000000",
+     "brightness": 0,
+     "brightness2": 0,
+     "every": 1
+    }
+   ]
+  },
+  "compiled": {
+   "schema": 1,
+   "showId": "sh_fixture",
+   "rev": 0,
+   "duration": 8,
+   "speaker": "media_player.living_room",
+   "volume": 0.4,
+   "musicOffsetMs": 0,
+   "reveal": {
+    "a": {
+     "color": "#FF6FB1"
+    },
+    "b": {
+     "color": "#58B6FF"
+    },
+    "rehearsalColor": "#FFC64A"
+   },
+   "lights": [
+    "light.lamp",
+    "switch.tree_pink",
+    "switch.tree_blue",
+    "light.hall",
+    "switch.plug"
+   ],
+   "segments": [
+    {
+     "id": "sg_1",
+     "uri": "spotify:track:one",
+     "in": 0,
+     "out": 4,
+     "showStart": 0,
+     "dur": 4,
+     "gapLook": "blackout",
+     "cues": [
+      {
+       "t": 0,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "rgb_color": [
+         255,
+         111,
+         177
+        ],
+        "brightness": 204,
+        "transition": 0.2
+       }
+      },
+      {
+       "t": 0,
+       "service": "switch.turn_on",
+       "entity_ids": [
+        "switch.tree_pink"
+       ],
+       "data": {}
+      },
+      {
+       "t": 0,
+       "service": "switch.turn_off",
+       "entity_ids": [
+        "switch.tree_blue"
+       ],
+       "data": {}
+      },
+      {
+       "t": 0.5,
+       "service": "switch.turn_on",
+       "entity_ids": [
+        "switch.plug"
+       ],
+       "data": {}
+      },
+      {
+       "t": 0.9,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.hall"
+       ],
+       "data": {
+        "brightness": 51,
+        "transition": 0
+       }
+      },
+      {
+       "t": 1.3,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.hall"
+       ],
+       "data": {
+        "brightness": 255,
+        "transition": 1.6
+       }
+      },
+      {
+       "t": 1.5,
+       "service": "switch.turn_off",
+       "entity_ids": [
+        "switch.plug"
+       ],
+       "data": {}
+      },
+      {
+       "t": 1.95,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "rgb_color": [
+         88,
+         182,
+         255
+        ],
+        "brightness": 255,
+        "transition": 0
+       }
+      },
+      {
+       "t": 2.05,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "rgb_color": [
+         88,
+         182,
+         255
+        ],
+        "brightness": 51,
+        "transition": 0.3
+       }
+      },
+      {
+       "t": 2.45,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "rgb_color": [
+         88,
+         182,
+         255
+        ],
+        "brightness": 255,
+        "transition": 0
+       }
+      },
+      {
+       "t": 2.55,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "rgb_color": [
+         88,
+         182,
+         255
+        ],
+        "brightness": 51,
+        "transition": 0.3
+       }
+      },
+      {
+       "t": 2.9,
+       "service": "light.turn_off",
+       "entity_ids": [
+        "light.hall"
+       ],
+       "data": {
+        "transition": 0.3
+       }
+      },
+      {
+       "t": 2.95,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "rgb_color": [
+         88,
+         182,
+         255
+        ],
+        "brightness": 255,
+        "transition": 0
+       }
+      },
+      {
+       "t": 3,
+       "service": "switch.turn_off",
+       "entity_ids": [
+        "switch.tree_pink"
+       ],
+       "data": {}
+      },
+      {
+       "t": 3.05,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "rgb_color": [
+         88,
+         182,
+         255
+        ],
+        "brightness": 51,
+        "transition": 0.3
+       }
+      },
+      {
+       "t": 3.45,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "rgb_color": [
+         88,
+         182,
+         255
+        ],
+        "brightness": 255,
+        "transition": 0
+       }
+      },
+      {
+       "t": 3.55,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "rgb_color": [
+         88,
+         182,
+         255
+        ],
+        "brightness": 51,
+        "transition": 0.3
+       }
+      }
+     ]
+    },
+    {
+     "id": "sg_2",
+     "uri": "spotify:track:two",
+     "in": 10,
+     "out": 14,
+     "showStart": 4,
+     "dur": 4,
+     "gapLook": "blackout",
+     "cues": [
+      {
+       "t": 0,
+       "service": "light.turn_off",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "transition": 0.3
+       }
+      },
+      {
+       "t": 1,
+       "service": "switch.turn_on",
+       "entity_ids": [],
+       "data": {},
+       "reveal": {
+        "kind": "pair",
+        "a": "switch.tree_pink",
+        "b": "switch.tree_blue"
+       }
+      },
+      {
+       "t": 1.95,
+       "service": "light.turn_on",
+       "entity_ids": [
+        "light.lamp"
+       ],
+       "data": {
+        "brightness": 255,
+        "transition": 0
+       },
+       "reveal": {
+        "kind": "rgb"
+       }
+      }
+     ]
+    }
+   ],
+   "health": {
+    "perSecond": [
+     5,
+     3,
+     5,
+     4,
+     1,
+     3,
+     0,
+     0
+    ],
+    "peak": 5,
+    "peakAt": 0,
+    "warnings": []
+   }
+  }
+ },
+ {
+  "type": "limelight/shows/save",
+  "show": {
+   "schema": 1,
+   "id": "sh_fixture",
+   "name": "Fixture show",
+   "rev": 0,
+   "updatedAt": "2026-11-24T06:41:16.834Z",
+   "speaker": "media_player.living_room",
+   "volume": 0.4,
+   "musicOffsetMs": 0,
+   "palette": [
+    "#FF6FB1",
+    "#58B6FF",
+    "#FFE3B3",
+    "#FFC64A"
+   ],
+   "reveal": {
+    "a": {
+     "name": "Pink",
+     "color": "#FF6FB1"
+    },
+    "b": {
+     "name": "Blue",
+     "color": "#58B6FF"
+    },
+    "rehearsalColor": "#FFC64A"
+   },
+   "stage": {
+    "photo": null
+   },
+   "fixtures": [
+    {
+     "id": "fx_a",
+     "name": "Lamp",
+     "kind": "rgb",
+     "entity": "light.lamp",
+     "entityA": null,
+     "entityB": null,
+     "speed": "fast",
+     "leadMs": 50,
+     "pin": null
+    },
+    {
+     "id": "fx_t",
+     "name": "Tree",
+     "kind": "pair",
+     "entity": null,
+     "entityA": "switch.tree_pink",
+     "entityB": "switch.tree_blue",
+     "speed": "fast",
+     "leadMs": 0,
+     "pin": null
+    },
+    {
+     "id": "fx_w",
+     "name": "Hall",
+     "kind": "white",
+     "entity": "light.hall",
+     "entityA": null,
+     "entityB": null,
+     "speed": "steady",
+     "leadMs": 100,
+     "pin": null
+    },
+    {
+     "id": "fx_p",
+     "name": "Plug",
+     "kind": "switch",
+     "entity": "switch.plug",
+     "entityA": null,
+     "entityB": null,
+     "speed": "fast",
+     "leadMs": 0,
+     "pin": null
+    }
+   ],
+   "groups": [],
+   "segments": [
+    {
+     "id": "sg_1",
+     "title": "One",
+     "artist": "",
+     "uri": "spotify:track:one",
+     "trackDuration": 200,
+     "in": 0,
+     "out": 4,
+     "bpm": 120,
+     "beatOffset": 0,
+     "beatsPerBar": 4,
+     "sections": [],
+     "peaks": [],
+     "peaksPerSec": 10,
+     "gapLook": "blackout"
+    },
+    {
+     "id": "sg_2",
+     "title": "Two",
+     "artist": "",
+     "uri": "spotify:track:two",
+     "trackDuration": 180,
+     "in": 10,
+     "out": 14,
+     "bpm": 120,
+     "beatOffset": 0,
+     "beatsPerBar": 4,
+     "sections": [],
+     "peaks": [],
+     "peaksPerSec": 10,
+     "gapLook": "blackout"
+    }
+   ],
+   "tracks": [
+    {
+     "id": "tr_dszdnwb",
+     "target": {
+      "type": "fixture",
+      "id": "fx_a"
+     },
+     "clips": [
+      {
+       "id": "c1",
+       "start": 0,
+       "dur": 2,
+       "effect": "hold",
+       "color": "#FF6FB1",
+       "color2": "#58B6FF",
+       "brightness": 0.8,
+       "brightness2": 0.15,
+       "every": 1
+      },
+      {
+       "id": "c2",
+       "start": 2,
+       "dur": 2,
+       "effect": "pulse",
+       "color": "#58B6FF",
+       "color2": "#58B6FF",
+       "brightness": 1,
+       "brightness2": 0.2,
+       "every": 1
+      },
+      {
+       "id": "c3",
+       "start": 6,
+       "dur": 2,
+       "effect": "reveal",
+       "color": "$reveal",
+       "color2": "#58B6FF",
+       "brightness": 1,
+       "brightness2": 0.15,
+       "every": 1
+      }
+     ]
+    },
+    {
+     "id": "tr_dszogce",
+     "target": {
+      "type": "fixture",
+      "id": "fx_t"
+     },
+     "clips": [
+      {
+       "id": "c4",
+       "start": 0,
+       "dur": 3,
+       "effect": "hold",
+       "color": "#FF6FB1",
+       "color2": "#58B6FF",
+       "brightness": 1,
+       "brightness2": 0.15,
+       "every": 1
+      },
+      {
+       "id": "c5",
+       "start": 5,
+       "dur": 3,
+       "effect": "reveal",
+       "color": "$reveal",
+       "color2": "#58B6FF",
+       "brightness": 1,
+       "brightness2": 0.15,
+       "every": 1
+      }
+     ]
+    },
+    {
+     "id": "tr_dszpw6g",
+     "target": {
+      "type": "fixture",
+      "id": "fx_w"
+     },
+     "clips": [
+      {
+       "id": "c6",
+       "start": 1,
+       "dur": 2,
+       "effect": "fade",
+       "color": "#FFE3B3",
+       "color2": "#FFE3B3",
+       "brightness": 0.2,
+       "brightness2": 1,
+       "every": 1
+      }
+     ]
+    },
+    {
+     "id": "tr_dsz54qi",
+     "target": {
+      "type": "fixture",
+      "id": "fx_p"
+     },
+     "clips": [
+      {
+       "id": "c7",
+       "start": 0.5,
+       "dur": 1,
+       "effect": "hold",
+       "color": "#FFFFFF",
+       "color2": "#58B6FF",
+       "brightness": 1,
+       "brightness2": 0.15,
+       "every": 1
+      }
+     ]
+    }
+   ],
+   "looks": [
+    {
+     "id": "lk_candle",
+     "name": "Candlelight",
+     "effect": "hold",
+     "color": "#FFE3B3",
+     "color2": "#FFE3B3",
+     "brightness": 0.25,
+     "brightness2": 0.25,
+     "every": 1
+    },
+    {
+     "id": "lk_a",
+     "name": "Pink",
+     "effect": "hold",
+     "color": "#FF6FB1",
+     "color2": "#FF6FB1",
+     "brightness": 0.9,
+     "brightness2": 0.9,
+     "every": 1
+    },
+    {
+     "id": "lk_b",
+     "name": "Blue",
+     "effect": "hold",
+     "color": "#58B6FF",
+     "color2": "#58B6FF",
+     "brightness": 0.9,
+     "brightness2": 0.9,
+     "every": 1
+    },
+    {
+     "id": "lk_fade",
+     "name": "Pink to blue",
+     "effect": "fade",
+     "color": "#FF6FB1",
+     "color2": "#58B6FF",
+     "brightness": 0.8,
+     "brightness2": 0.8,
+     "every": 1
+    },
+    {
+     "id": "lk_pulse",
+     "name": "Pulse",
+     "effect": "pulse",
+     "color": "#FF6FB1",
+     "color2": "#FF6FB1",
+     "brightness": 1,
+     "brightness2": 0.15,
+     "every": 1
+    },
+    {
+     "id": "lk_twinkle",
+     "name": "Twinkle",
+     "effect": "twinkle",
+     "color": "#FFE3B3",
+     "color2": "#FFE3B3",
+     "brightness": 0.8,
+     "brightness2": 0.3,
+     "every": 1
+    },
+    {
+     "id": "lk_black",
+     "name": "Blackout",
+     "effect": "blackout",
+     "color": "#000000",
+     "color2": "#000000",
+     "brightness": 0,
+     "brightness2": 0,
+     "every": 1
+    }
+   ]
+  },
+  "compiled": null
+ },
+ {
+  "type": "limelight/shows/list"
+ },
+ {
+  "type": "limelight/shows/get",
+  "show_id": "sh_fixture"
+ },
+ {
+  "type": "limelight/engine/status"
+ },
+ {
+  "type": "limelight/keeper/create",
+  "show_id": "sh_fixture"
+ },
+ {
+  "type": "limelight/keeper/status",
+  "show_id": "sh_fixture"
+ },
+ {
+  "type": "limelight/keeper/set",
+  "show_id": "sh_fixture",
+  "choice": "a"
+ },
+ {
+  "type": "limelight/keeper/clear",
+  "show_id": "sh_fixture"
+ },
+ {
+  "type": "limelight/engine/start",
+  "show_id": "sh_fixture",
+  "rehearsal": true,
+  "from_t": 0
+ },
+ {
+  "type": "limelight/engine/nudge",
+  "delta_ms": 25
+ },
+ {
+  "type": "limelight/engine/reveal_now"
+ },
+ {
+  "type": "limelight/engine/stop",
+  "house_lights": false
+ },
+ {
+  "type": "limelight/shows/delete",
+  "show_id": "sh_fixture"
+ }
+]

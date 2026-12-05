@@ -1,0 +1,521 @@
+# Limelight 0.2.0 technical contracts
+
+Read `PLAN.md` first for what Limelight is. This file is the contract every module codes against. If your brief and this file disagree, this file wins; if this file is silent, make the simplest choice and note it in your final report.
+
+## 1. Repository layout
+
+```
+limelight-ha/
+  PLAN.md  SPEC.md  README.md  hacs.json
+  custom_components/limelight/
+    __init__.py  manifest.json  const.py  config_flow.py
+    storage.py  websocket_api.py  engine.py  sync.py  keeper.py  audio.py
+    services.yaml  strings.json  translations/en.json
+    frontend/                      served at /limelight_static/
+      package.json                 {"type":"module","private":true}
+      limelight-panel.js           custom element <limelight-panel>, the HA panel entry
+      index.html                   demo harness: mounts the app with the mock adapter
+      core/                        pure logic, no DOM. Unit-tested in Node.
+        model.js  time.js          (already written: read them)
+        color.js  effects.js  render.js  compile.js
+        analyze.js  roughcut.js
+      app/                         DOM code
+        ui.js  styles.js  store.js  hass-api.js  mock-hass.js  demo-data.js
+        audio.js  main.js
+        views/ shows.js song.js lights.js roughcut.js studio.js timeline.js
+               inspector.js stage.js finale.js rehearse.js remote.js
+      test/                        node:test files, *.test.js
+  tests/                           pytest for the integration
+```
+
+## 2. Ground rules
+
+Frontend
+
+- Plain ES modules. No build step, no npm dependencies, no TypeScript, no frameworks. Use JSDoc for types.
+- Must run in current Chrome and Safari (iOS 17 and later).
+- `core/` modules are pure: no `window`, `document`, timers or `Math.random()` at call time. Anything random takes a seed and must give the same output for the same input.
+- `app/` code lives inside a shadow root. Never use `document.querySelector` for app elements. Use the root element you are given. Listeners you add on `window` or `document` must be removed in `destroy()`.
+- Units: time is seconds as a float, in show time unless the name says otherwise. Colors are `#RRGGBB` strings, or the literal `$reveal`. Brightness is 0 to 1.
+- Unit tests: `node --test custom_components/limelight/frontend/test/` from the repo root. Use `node:test` and `node:assert/strict`.
+- User-facing words: plain, short, sentence case. Say "light", not "fixture" or "entity". Say "song", not "segment". No emoji.
+
+Backend
+
+- Python 3.13, Home Assistant 2024.7 or later APIs. Async throughout. Blocking calls go through `hass.async_add_executor_job`.
+- Tests use `pytest-homeassistant-custom-component`. A virtualenv with it installed is at `/home/claude/ha-venv` (`/home/claude/ha-venv/bin/pytest`). If it is missing or broken, say so in your report rather than skipping tests silently.
+
+Everyone
+
+- Only create or edit files your brief assigns to you. If you need a change in someone else's file, do not make it: describe it in your final report.
+- Do not create git commits.
+- Final report: files written, how you tested, what does not work or is unfinished, and any contract you had to bend. Be exact about what you did not verify.
+
+## 3. Data model
+
+Defined in `frontend/core/model.js` (source of truth; read it). Summary:
+
+```
+Show {
+  schema: 1, id, name, rev, updatedAt,
+  speaker: string|null          media_player entity id (Sonos)
+  volume: number|null           0..1, set when the show starts; null leaves it alone
+  musicOffsetMs: number         positive = lights fire later
+  palette: string[]             hex colors
+  reveal: { a:{name,color}, b:{name,color}, rehearsalColor }
+  stage: { photo: string|null } JPEG data URL, at most 1280 px wide
+  fixtures: Fixture[]  groups: Group[]  segments: Segment[]  tracks: Track[]  looks: Look[]
+}
+Fixture { id, name, kind:'rgb'|'white'|'switch'|'pair', entity, entityA, entityB,
+          speed:'fast'|'steady'|'slow', leadMs, pin:{x,y}|null }     pin is 0..1 of the stage box
+Group   { id, name, fixtureIds[] }
+Segment { id, title, artist, uri, playFile, fileKey, fileLabel, trackDuration, in, out, bpm,
+          beatOffset, beatsPerBar, sections:[{t,name}], peaks:number[], peaksPerSec,
+          gapLook:'blackout'|'hold' }
+Track   { id, target:{type:'fixture'|'group', id}, clips: Clip[] }
+Clip    { id, start, dur, effect, color, color2, brightness, brightness2, every, name? }
+Look    { id, name, effect, color, color2, brightness, brightness2, every }
+```
+
+- A segment plays track time `[in, out)` of its song. Show time is the segments laid end to end with no gaps. `sections[].t`, `beatOffset` and `peaks` are in track time and cover the whole song. `peaks[i]` is the loudness (0..1) of the slice starting at `i / peaksPerSec` seconds.
+- `gapLook` says what the lights do during the jump into that segment. It is ignored for the first segment.
+- `playFile` (default false) makes the speaker play the user's own file instead of the Spotify link. `fileKey` is the name of that file as stored on Home Assistant ('' if none) and `fileLabel` its original name. `model.segmentUri(seg)` returns what the speaker is asked to play: `limelight-file:<fileKey>` when `playFile` and `fileKey` are both set, otherwise `uri`. The compiler puts that value in the compiled segment's `uri`. Shows saved before 0.2.0 lack these fields and play from Spotify.
+- Fixture kinds: `rgb` takes color and brightness. `white` takes brightness only. `switch` is on when brightness is 0.05 or more. `pair` is two on/off devices: `entityA` shows reveal color a, `entityB` shows reveal color b.
+- Clips on one track never overlap. Editors must enforce that.
+
+### 3.1 Effects
+
+| effect | Meaning |
+| --- | --- |
+| `hold` | `color` at `brightness` for the whole clip. |
+| `fade` | From (`color`, `brightness`) at the start to (`color2`, `brightness2`) at the end, linear. |
+| `pulse` | On each pulse time, jump to (`color`, `brightness`), then decay to `brightness2` over 80% of the pulse interval. Pulse times are the song's beats every `every` beats (see `time.beatTimesInRange`). |
+| `twinkle` | `color`. At each step (every `every` beats) each fixture moves to a new pseudo-random brightness between `brightness2` and `brightness`, taking one step to get there. Fixtures in a group get different values. |
+| `chase` | At each step (every `every` beats) the lit position advances. On a group: fixture `step % n` shows (`color`, `brightness`), the rest show (`color2`, `brightness2`). On a single fixture: it alternates between the two. |
+| `blackout` | Off. |
+| `reveal` | The sealed color at `brightness`. In the editor it shows as `reveal.rehearsalColor` unless a preview color is chosen. |
+
+`color` or `color2` may also be `$reveal` on any effect, with the same meaning.
+
+### 3.2 Which clip wins
+
+A fixture can be covered by its own track and by group tracks. At any time the active clip for a fixture is the one from the most specific track (`model.trackSpecificity`, lower wins). On a tie the track later in `show.tracks` wins. A fixture with no active clip is off.
+
+## 4. Core module APIs
+
+`core/model.js` and `core/time.js` exist. Read them and use them. The rest:
+
+### core/color.js
+
+```js
+hexToRgb(hex) -> [r,g,b]            // 0..255 ints
+rgbToHex([r,g,b]) -> '#RRGGBB'
+mixHex(a, b, k) -> '#RRGGBB'        // linear RGB mix, k 0..1
+scaleHex(hex, k) -> '#RRGGBB'       // multiply toward black, k 0..1
+resolveColor(color, show, revealColor) -> '#RRGGBB'
+    // '$reveal' -> revealColor ?? show.reveal.rehearsalColor; else color
+pairChannels(hex, show) -> {a:boolean, b:boolean}
+    // for 'pair' fixtures: which plug(s) should be on to show this color.
+    // nearer to reveal.a.color -> a only; nearer to reveal.b.color -> b only;
+    // if neither is within RGB distance 140, both on.
+```
+
+### core/effects.js
+
+```js
+/**
+ * ctx = { show, fixtureId, fixtureIndex, fixtureCount, speed, revealColor }
+ * fixtureIndex / fixtureCount: position of this fixture within the clip's track target.
+ */
+sample(clip, t, ctx) -> { on:boolean, color:'#RRGGBB', brightness:number }
+    // State of one fixture at show time t (clip.start <= t < clip.start + clip.dur).
+    // Smooth: includes fades and pulse decay as a function of t.
+
+commands(clip, t0, t1, ctx) -> Command[]
+    // Commands to send for this fixture for the part of the clip inside [t0, t1).
+    // Command = { t, on, color, brightness, transition, reveal }
+    //   color is '#RRGGBB' or '$reveal'; transition in seconds; reveal is true when
+    //   the color must be swapped for the sealed color at run time.
+    // The first command is at t0 and sets the state the fixture should have at t0.
+    // Must respect ctx.speed: never emit two commands closer than SPEEDS[speed].minInterval.
+    //   If an effect cannot be done at that speed, degrade it (pulse on a slow light
+    //   becomes a hold at the average brightness) and still return valid commands.
+
+degraded(clip, ctx) -> string|null
+    // Plain-language warning if the effect is degraded for ctx.speed, else null.
+    // Example: "Pulse is too fast for a slow light. It will hold instead."
+```
+
+`sample` and `commands` must agree: playing the commands on an ideal light gives the states `sample` reports, within the limits of the speed class.
+
+### core/render.js
+
+```js
+activeClipsAt(show, t) -> Map<fixtureId, {clip, track, fixtureIndex, fixtureCount}>
+stateAt(show, t, opts) -> Map<fixtureId, {on, color, brightness}>
+    // opts = { revealColor?: '#RRGGBB' }. Fixtures with no clip: {on:false, color:'#000000', brightness:0}
+resolveTimeline(show, fixtureId) -> Interval[]
+    // Non-overlapping, time-ordered intervals for one fixture after section 3.2:
+    // { t0, t1, clip, track, fixtureIndex, fixtureCount }
+```
+
+### core/compile.js
+
+```js
+compile(show) -> Compiled
+
+Compiled {
+  schema: 1, showId, rev, duration,
+  speaker, volume, musicOffsetMs,
+  reveal: { a:{color}, b:{color}, rehearsalColor },
+  lights: string[]                 every entity id the show drives
+  segments: [ { id, uri, in, out, showStart, dur, gapLook, cues: Cue[] } ],
+  health: {
+    perSecond: number[]            commands per show second (index = floor(show time))
+    peak: number, peakAt: number   busiest second and when
+    warnings: [ { level:'warn'|'error', fixtureId, t, message } ]
+  }
+}
+
+Cue {
+  t: number                seconds from the start of its segment, lead already subtracted, never below 0
+  service: 'light.turn_on' | 'light.turn_off' | 'switch.turn_on' | 'switch.turn_off'
+  entity_ids: string[]
+  data: object             service data without entity_id, e.g. {rgb_color:[r,g,b], brightness:204, transition:0.3}
+  reveal?: { kind:'rgb' } | { kind:'pair', a: entityId, b: entityId }
+}
+```
+
+Rules:
+
+1. For each fixture take `resolveTimeline`, then `effects.commands` for each interval.
+2. Where an interval ends and the next does not start within 0.05 s, add an off command with transition 0.3.
+3. Turn commands into cues by fixture kind:
+   - `rgb`: on -> `light.turn_on` with `rgb_color`, `brightness` (1..255), `transition`. off -> `light.turn_off` with `transition`.
+   - `white`: same without `rgb_color`.
+   - `switch`: `switch.turn_on` / `switch.turn_off` if the entity id starts with `switch.`, otherwise `light.turn_on` / `light.turn_off` with no data.
+   - `pair`: one cue per plug, on or off per `color.pairChannels`. Use the `switch.` or `light.` service by entity id prefix.
+   - A command with `reveal: true`: for `rgb`, emit the cue without `rgb_color` and with `reveal: {kind:'rgb'}`. For `pair`, emit ONE cue with `service` of the turn_on kind, `entity_ids: []` and `reveal: {kind:'pair', a, b}`; the engine turns on the right plug and turns the other off. For `white` and `switch`, a plain on cue.
+4. Subtract the fixture's `leadMs` from each cue time. Clamp at the segment start.
+5. Cues at the same time (within 5 ms) with the same service, data and reveal are merged into one cue with several `entity_ids`.
+6. Split cues by segment. `Cue.t` is relative to the segment's start. A clip that crosses a jump is cut at the jump; the next segment starts by re-sending the state the fixture should have.
+7. `health.perSecond` counts one per entity per cue. Collect `effects.degraded` warnings, a warning for any second above 10 commands, and an error for a fixture with no entity.
+
+`compile` must never throw on a valid `Show`. On an empty show it returns empty segments.
+
+### core/analyze.js
+
+```js
+analyzeSamples(samples: Float32Array, sampleRate) -> { duration, peaks, peaksPerSec: 10, bpm, beatOffset, confidence, sections }
+    // The one call the UI makes after decoding a file (mono samples). Uses the functions below.
+peaksFromSamples(samples: Float32Array, sampleRate, peaksPerSec = 10) -> number[]   // 0..1, normalised
+onsetEnvelope(samples: Float32Array, sampleRate, envRate = 100) -> Float32Array     // energy rise per frame, for tempo
+estimateTempo(envelope, envRate) -> { bpm:number, beatOffset:number, confidence:number }
+    // bpm folded into 70..160; beatOffset in seconds, the first strong beat; confidence 0..1
+findSections(peaks, peaksPerSec, bpm, beatOffset) -> [{t, name}]
+    // 4 to 9 sections on bar boundaries, named from energy: Intro, Verse, Build, Drop, Breakdown, Outro
+energyAt(peaks, peaksPerSec, t0, t1) -> number     // mean 0..1
+tapTempo(tapTimesSec: number[]) -> { bpm:number, beatOffset:number } | null   // needs 4 taps or more
+synthPeaks(durationSec, bpm, seed, peaksPerSec = 10) -> number[]              // fake song for demos and tests
+synthSamples(durationSec, bpm, beatOffset, seed, sampleRate = 8000) -> Float32Array   // click track with dynamics, for tests
+```
+
+### core/roughcut.js
+
+```js
+TEMPLATES = [ {id:'reveal', name:'The reveal', blurb}, {id:'party',...}, {id:'slowbuild',...}, {id:'blank',...} ]
+generate(show, templateId) -> Track[]
+    // Builds tracks and clips for the whole show from its sections, beat grid and fixtures.
+    // Does not mutate show. Clips are snapped to bars and never overlap within a track.
+describe(show, templateId) -> [{ t0, t1, name, energy:0..1, colors:string[], text }]
+    // One row per section, for the rough cut screen. Colors may include '$reveal'.
+```
+
+`reveal` template: starts dim and warm, teases reveal colors a and b on different fixtures, builds, goes fully dark for the last 4 bars before the final section, then the final section is a `reveal` clip on the fixture named like "tree" (case-insensitive match on the name; else the first fixture), and `reveal` clips on the rest starting 2 bars later. Slow fixtures only get `hold` and `fade`.
+
+## 5. Backend contracts
+
+Domain `limelight`. Single config entry, no options. On setup it registers the static path `/limelight_static` -> `frontend/` (no cache headers), the panel (`panel_custom`, web component `limelight-panel`, url path `limelight`, title "Limelight", icon `mdi:spotlight-beam`, `module_url` `/limelight_static/limelight-panel.js?v=<version>`, `embed_iframe` false, `require_admin` false), the WebSocket commands, the services and the keeper view.
+
+### 5.1 Storage
+
+- `limelight.shows` (Store): `{ shows: { <id>: { show, compiled } } }`. The backend treats `show` as opaque JSON apart from `id`, `name`, `rev`, `updatedAt`.
+- `limelight.sealed` (Store, private): `{ answers: { <showId>: { choice:'a'|'b', sealedAt } }, tokens: { <token>: { showId, createdAt, used } } }`.
+
+### 5.2 WebSocket commands
+
+All require an authenticated user. `type` values:
+
+| type | payload | result |
+| --- | --- | --- |
+| `limelight/shows/list` | | `[{id,name,rev,updatedAt}]` |
+| `limelight/shows/get` | `show_id` | the show document |
+| `limelight/shows/save` | `show`, `compiled` (may be null: keeps the stored cue list) | `{rev}`. Backend sets `rev = stored rev + 1` and `updatedAt`. |
+| `limelight/shows/delete` | `show_id` | `{}` |
+| `limelight/engine/start` | `show_id`, `rehearsal` (bool), `from_t` (optional show seconds, default 0) | `{ok:true, warning?:string}` |
+| `limelight/engine/stop` | `house_lights` (bool) | `{}` |
+| `limelight/engine/reveal_now` | | `{}` |
+| `limelight/engine/nudge` | `delta_ms` | `{nudge_ms}` |
+| `limelight/engine/status` | | `Status` |
+| `limelight/engine/subscribe` | | subscription; each event is a `Status` |
+| `limelight/keeper/create` | `show_id` | `{path}` e.g. `/api/limelight/keeper/<token>` |
+| `limelight/keeper/status` | `show_id` | `{sealed:boolean, sealedAt:string|null, hasLink:boolean}` |
+| `limelight/keeper/set` | `show_id`, `choice` | `{}` |
+| `limelight/keeper/clear` | `show_id` | `{}` |
+| `limelight/audio/url` | `key` | `{url}` the link a speaker uses to play a stored song file; error `not_found` if the file is missing or Home Assistant has no local address |
+
+No command ever returns the sealed choice.
+
+```
+Status {
+  state: 'idle'|'starting'|'running'|'jumping'|'finished'|'error'
+  show_id: string|null, rehearsal: boolean
+  segment_index: number
+  t: number            show seconds at the moment `ts`
+  ts: number           server unix time (seconds, float) when t was sampled
+  lock: { quality:'none'|'coarse'|'tight', width_ms: number }
+  nudge_ms: number
+  message: string
+}
+```
+
+The engine pushes a `Status` on every state change and once a second while running.
+
+### 5.3 Services
+
+`limelight.start` (`show_id`, `rehearsal` default false), `limelight.stop` (`house_lights` default true), `limelight.reveal_now`, `limelight.nudge` (`delta_ms`).
+
+### 5.4 Engine behaviour
+
+Start:
+
+1. Load `compiled` for the show. Refuse if missing.
+2. Snapshot `compiled.lights` with `scene.create` (`scene_id: limelight_before_show`, `snapshot_entities`).
+3. If `volume` is set, `media_player.volume_set`.
+4. For each segment in order:
+   - If not the first: apply `gapLook` (`blackout` turns every light in `compiled.lights` off with transition 0; `hold` does nothing). State `jumping`.
+   - `media_player.play_media` on the speaker with `media_content_id: uri`, `media_content_type: 'music'`. If `in >= 0.5`: mute first, wait for state `playing`, `media_player.media_seek` to `in`, unmute. Wait up to 15 s for `playing`, else state `error`, restore lights.
+   - If the speaker is not `playing` 2 s after `play_media`, the engine calls `media_player.media_play`, and every 3 s after that alternates between sending `play_media` again and `media_play` (Sonos sometimes loads a song and sits paused when restarted seconds after a stop).
+   - A mute set by the engine is always undone when a run is stopped, fails or is replaced. A speaker found muted at the start of a show is unmuted.
+   - Lock (5.5), then play the segment's cues. A cue fires at `t0 + cue.t + (musicOffsetMs + nudge_ms) / 1000` where `t0` is the moment the song position equals `in`.
+   - When segment time reaches `dur`, move on.
+5. After the last segment: state `finished`. If the speaker's reported `media_duration` is more than 1 s longer than the segment's `out`, call `media_player.media_pause` so the rest of the song does not play. Lights hold their last state.
+
+Reveal cues: color = sealed choice's color; in rehearsal, or when nothing is sealed, `rehearsalColor` (and set `message` to say so). For `{kind:'pair'}`: turn on plug a or b and turn the other off; in rehearsal turn both on. After the first reveal cue fires, resend every reveal cue of that segment every 2 s for 10 s.
+
+`reveal_now`: stop scheduling, fire every reveal cue in the show immediately, state `finished`. Music keeps playing.
+
+`stop`: cancel, `media_pause`; if `house_lights`, `scene.turn_on` `scene.limelight_before_show` with transition 1. State `idle`.
+
+`from_t`: start inside the show: pick the segment containing `from_t`, seek to `in + local`, skip cues before it except that the most recent cue per entity before `from_t` is fired at once.
+
+Only one show runs at a time. Starting while running stops the current one first.
+
+### 5.5 Position lock (`sync.py`)
+
+```python
+class PositionLock:               # pure, no Home Assistant imports
+    def add(self, before: float, after: float, position: int) -> None
+        # A poll sent at `before` and answered at `after` (monotonic seconds) reported a whole-second position.
+        # True position p satisfies position <= p < position + 1 at some instant in [before, after].
+        # So song start s satisfies  before - position - 1 < s <= after - position.
+    def estimate(self) -> float | None      # midpoint of the current interval
+    def width(self) -> float | None         # interval width in seconds
+    def reset(self) -> None
+    # If a new observation does not overlap the interval (seek, stall), reset and start from it.
+
+class PositionSource(Protocol):
+    async def sample(self) -> tuple[float, float, int] | None
+
+SocoSource(hass, entity_id)     # polls the speaker directly through the SoCo object of the Sonos entity
+StateSource(hass, entity_id)    # falls back to media_position / media_position_updated_at
+async def make_source(hass, entity_id) -> PositionSource
+```
+
+Polling: every 0.12 s (with a little jitter) for the first 6 s of a segment, then every 1 s. `quality` is `tight` when width is under 0.08 s, else `coarse`; `none` before the first sample. The engine uses the latest estimate each time it schedules a cue. The engine takes a `source_factory` argument so tests can inject a fake source.
+
+Getting the SoCo object is best effort and must never raise: try the media_player entity object (`hass.data["media_player"].get_entity(entity_id)`, attributes `soco` or `speaker.soco`); if that fails use `StateSource`.
+
+### 5.7 Song files (`audio.py`)
+
+Song files live in `<config>/limelight_audio/`, named `<secrets.token_urlsafe(24)>.<ext>` with ext one of mp3, m4a, aac, wav, flac, ogg, opus. The random name is the only key.
+
+- `POST /api/limelight/audio?name=<original file name>[&replace=<old key>]`, login required, raw file bytes as the body (streamed, 300 MB limit). Returns `{key, size}`. A file type outside the list is 400. `replace` deletes that earlier file after the new one is stored.
+- `GET` or `HEAD /api/limelight/audio/{key}`, no login because speakers cannot log in. Serves the file with its audio content type and answers byte-range requests (speakers use them to seek). A key that does not match the name pattern, or has no file, is 404.
+- A compiled segment `uri` of `limelight-file:<key>` is turned into `<local Home Assistant address>/api/limelight/audio/<key>` by the engine just before `play_media`, using `get_url` with internal addresses only. A missing file or missing local address stops the show with a message that says what to do.
+
+### 5.6 Keeper view
+
+`/api/limelight/keeper/{token}`, no authentication, GET and POST.
+
+- GET with a valid unused token: a small self-contained HTML page (dark, works on a phone) with the show name, two large buttons labelled with `reveal.a.name` and `reveal.b.name`, and a confirm step. No external resources.
+- POST `choice=a|b`: store the answer, mark the token used, show "Sealed. You can close this page."
+- Invalid or used token: 404 with a short friendly page. Never reveals whether a show exists or what was chosen.
+- Tokens come from `secrets.token_urlsafe(24)`. Creating a new link for a show invalidates its earlier unused links.
+
+## 6. Frontend app contracts
+
+### 6.1 Adapter (`app/hass-api.js`, `app/mock-hass.js`)
+
+Both export a factory returning the same interface:
+
+```js
+api = {
+  mode: 'ha' | 'demo',
+  getStates() -> { [entity_id]: { state, attributes } }
+  onStates(cb) -> unsubscribe                 // throttled to 2 per second
+  callService(domain, service, data) -> Promise      // data may include entity_id
+  listShows() -> Promise<[{id,name,rev,updatedAt}]>
+  getShow(id) -> Promise<Show>
+  saveShow(show, compiled) -> Promise<{rev}>
+  deleteShow(id) -> Promise
+  engineStart({showId, rehearsal, fromT}) -> Promise<{ok, warning?}>
+  engineStop({houseLights}) -> Promise
+  engineRevealNow() -> Promise
+  engineNudge(deltaMs) -> Promise<{nudge_ms}>
+  engineStatus() -> Promise<Status>
+  onEngineStatus(cb) -> unsubscribe
+  keeperCreate(showId) -> Promise<{url}>      // absolute URL built from the HA external or current origin
+  keeperStatus(showId) -> Promise<{sealed, sealedAt, hasLink}>
+  keeperSet(showId, choice) -> Promise
+  keeperClear(showId) -> Promise
+}
+```
+
+`createHaApi()` returns the api plus `setHass(hass)`; the panel element calls it whenever Home Assistant hands it a new `hass` object. It uses `hass.callWS`, `hass.callService`, `hass.connection.subscribeMessage`, `hass.states`.
+
+`createMockApi()` keeps shows in `localStorage` (wrapped in try/catch, falling back to memory), provides about ten fake lights and one fake Sonos speaker in `getStates()`, and simulates the engine: `engineStart` runs a clock, emits `Status` every 250 ms, and applies cues to its fake light states so screens that read `getStates()` see them change.
+
+### 6.2 Store (`app/store.js`)
+
+```js
+store = createStore()
+store.get() -> State
+store.set(patch)                       // shallow merge, notifies with the changed keys
+store.update(fn, {label, undo = true}) // fn(draftShow) mutates a deep copy of state.show; pushes undo; sets dirty
+store.undo()  store.redo()  store.canUndo()  store.canRedo()
+store.subscribe(fn, keys?) -> unsubscribe     // fn(state, changedKeys:Set). keys filters which changes call fn.
+
+State {
+  route: { view }            'shows'|'song'|'lights'|'roughcut'|'studio'|'finale'|'rehearse'|'remote'
+  shows: [{id,name,rev,updatedAt}]
+  show: Show|null
+  dirty: boolean, saving: boolean, savedAt: number|null
+  sel: { clipIds: string[], trackId: string|null }
+  t: number                  playhead, show seconds
+  playing: 'stopped'|'preview'|'live'
+  zoom: number               px per second, 2..60, default 6
+  snap: 'off'|'beat'|'bar'
+  revealPreview: 'sealed'|'a'|'b'
+  engine: Status
+}
+```
+
+`t` changes up to 60 times a second during playback. Subscribe to `['t']` only where you redraw cheaply.
+
+### 6.3 View contract
+
+```js
+export const meta = { id: 'studio', title: 'Edit' };
+export const styles = `/* css for this view, classes prefixed ll-<view>- */`;
+export function mount(root, ctx) { /* build DOM under root */ return { destroy() {} }; }
+
+ctx = {
+  store, api,
+  navigate(viewId),
+  toast(message, kind = 'info'),          // kind: 'info'|'ok'|'warn'|'error'
+  confirm(message, okLabel = 'OK') -> Promise<boolean>,
+  transport,                               // preview playback, see 6.4
+  revealColor() -> '#RRGGBB'               // color to show for $reveal given state.revealPreview
+}
+```
+
+A view owns everything under `root` and re-renders itself from store subscriptions. `main.js` calls `destroy()` before switching views.
+
+### 6.4 Transport (`app/audio.js`)
+
+```js
+transport = createTransport(store)
+transport.play()            // preview playback from state.t; sets playing:'preview'; advances state.t every frame
+transport.pause()
+transport.seek(t)
+transport.toggle()
+transport.loadFile(segmentId, file) -> Promise<{samples: Float32Array, sampleRate, duration}>
+    // decodes the audio, keeps it for preview playback, stores the file in IndexedDB keyed by show and segment
+transport.hasAudio(segmentId) -> boolean
+transport.getFile(segmentId) -> Blob|null   // the loaded file itself, for sending to Home Assistant
+transport.restore(show) -> Promise          // reload stored files for a show
+transport.setClick(on)                      // metronome click on beats when a song has no audio (default on)
+transport.destroy()
+```
+
+During preview, songs with a loaded file play their real audio from the right position. Others get a click on each beat. At a jump the transport moves straight to the next song. When `state.playing` is `'live'`, the transport does not play audio: `main.js` sets `state.t` from engine status instead.
+
+### 6.5 UI kit (`app/ui.js`, `app/styles.js`)
+
+```js
+h(tag, props, ...children) -> HTMLElement
+    // props: { class, style (string or object), dataset, on<Event>: fn, attrs:{...}, ...direct properties }
+    // children: nodes, strings, numbers, arrays, null/false ignored
+icon(name, size = 18) -> SVGElement     // names: play, pause, stop, plus, trash, copy, undo, redo, lock, unlock, music,
+                                        // speaker, mic, camera, check, alert, info, link, bolt, chevronDown, chevronLeft,
+                                        // chevronRight, zoomIn, zoomOut, sun, grip, close, image, upload, target, clock
+clear(el)   // remove all children
+field(label, control, hint?) -> HTMLElement     // label + control + optional hint, wired with for/id
+segmented(options:[{value,label}], value, onChange) -> HTMLElement
+swatch(color, {size, selected, label, onClick}) -> HTMLElement    // '$reveal' draws a striped violet swatch with a lock
+colorPicker(value, palette, onChange, {allowReveal}) -> HTMLElement   // palette swatches + native <input type=color>
+slider(value, {min,max,step}, onInput) -> HTMLElement
+```
+
+Base classes in `styles.js` (all views use these): `ll-btn` (+ `ll-btn--primary`, `ll-btn--ghost`, `ll-btn--danger`, `ll-btn--icon`), `ll-card`, `ll-chip` (+ `--fast`, `--steady`, `--slow`, `--warn`, `--sealed`), `ll-input`, `ll-select`, `ll-label`, `ll-hint`, `ll-row`, `ll-col`, `ll-grid`, `ll-h1`, `ll-h2`, `ll-mono`, `ll-muted`, `ll-empty`, `ll-seg` (segmented control), `ll-swatch`, `ll-note` (+ `--ok`, `--warn`, `--sealed`).
+
+### 6.7 Shared components and extra ctx helpers (phase 2)
+
+```js
+// app/views/stage.js  (not a routed view: a component other views embed)
+createStage(root, ctx, opts) -> { destroy(), redraw() }
+opts = {
+  editable?: boolean,                       // pins can be dragged
+  onPinMove?: (fixtureId, {x, y}) => void,  // x, y are 0..1 of the stage box
+  onStageClick?: ({x, y}) => void,          // click on empty stage (used to place a light)
+  onPinClick?: (fixtureId) => void,
+  getStates?: () => Map<fixtureId, {on, color, brightness}>,   // default: render.stateAt(show, state.t, {revealColor: ctx.revealColor()})
+  labels?: boolean,                         // draw light names (default true)
+  minHeight?: number                        // px, default 280
+}
+// Draws show.stage.photo (or a plain dark room backdrop) and a soft glow at each fixture's pin.
+// Subscribes to the store itself and redraws on show, t and revealPreview changes.
+
+// app/views/timeline.js   createTimeline(root, ctx) -> { destroy() }
+// app/views/inspector.js  createInspector(root, ctx) -> { destroy() }
+
+// Dragging a saved look onto the timeline uses HTML drag and drop with
+// dataTransfer type 'application/x-limelight-look' and the look id as data.
+
+// Extra ctx helpers (provided by main.js; call them with optional chaining):
+ctx.saveNow() -> Promise            // save immediately if there are unsaved changes
+ctx.showOnLights(t) -> Promise      // send the state of the show at time t to the real lights once
+ctx.compiled() -> Compiled          // compile(state.show), cached per show revision
+ctx.openShow(docOrId, view)  ctx.closeShow()     // used by the shows screen
+```
+
+### 6.6 Look and feel
+
+Dark studio. Colors are judged against black, so the interface stays dark and neutral and the only saturated colors are the show's own.
+
+```
+--ll-bg: #0D0E13;        page
+--ll-panel: #15171F;     cards
+--ll-raised: #1C1F2A;    controls
+--ll-line: #232634;      borders        --ll-line-strong: #3A3D4E;
+--ll-text: #EEECF3;      --ll-text-2: #B4B2C2;      --ll-text-3: #9290A3;
+--ll-accent: #FFB44A;    primary buttons, playhead, selection    --ll-on-accent: #1A1206;
+--ll-ok: #5FD4A8;  --ll-warn: #FFC64A;  --ll-bad: #FF8B73;  --ll-sealed: #B79BFF;
+--ll-font: 'DM Sans', system-ui, sans-serif;
+--ll-display: 'Bricolage Grotesque', 'DM Sans', system-ui, sans-serif;
+--ll-mono: 'DM Mono', ui-monospace, monospace;
+radius: 14px cards, 10px controls, 7px clips.  Controls are at least 40px tall, 44px on the remote.
+```
+
+Headings use the display face at weight 700. Times and entity ids use the mono face. Layouts must work from 380 px wide (phone) to 1600 px: rows wrap, wide things scroll inside their own box, the page never scrolls sideways.

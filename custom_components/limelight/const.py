@@ -1,0 +1,26 @@
+"""Constants for Limelight."""
+
+from __future__ import annotations
+
+DOMAIN = "limelight"
+VERSION = "0.2.0"
+
+STATIC_URL = "/limelight_static"
+PANEL_URL_PATH = "limelight"
+PANEL_COMPONENT = "limelight-panel"
+KEEPER_URL = "/api/limelight/keeper"
+AUDIO_URL = "/api/limelight/audio"
+AUDIO_DIR = "limelight_audio"  # folder inside the Home Assistant config folder
+FILE_URI_PREFIX = "limelight-file:"  # compiled song address for a stored file
+
+STORAGE_SHOWS = "limelight.shows"
+STORAGE_SEALED = "limelight.sealed"
+STORAGE_VERSION = 1
+
+SNAPSHOT_SCENE_ID = "limelight_before_show"
+SNAPSHOT_SCENE_ENTITY = f"scene.{SNAPSHOT_SCENE_ID}"
+
+SERVICE_START = "start"
+SERVICE_STOP = "stop"
+SERVICE_REVEAL_NOW = "reveal_now"
+SERVICE_NUDGE = "nudge"

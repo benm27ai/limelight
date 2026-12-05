@@ -1,0 +1,593 @@
+// Inspector: edits the selected clip or clips, or the show colors when nothing is selected.
+// Not a routed view: the studio embeds it. See SPEC.md 6.7.
+
+import { h, icon, clear, field, segmented, colorPicker, slider } from '../ui.js';
+import {
+  EFFECTS, findClip, showDuration, targetName, targetFixtureIds, fixtureById, locate, uid,
+} from '../../core/model.js';
+import { fmtTime, parseTime, barBeatAt, beatDur } from '../../core/time.js';
+import { degraded } from '../../core/effects.js';
+
+export const styles = `
+.ll-insp {
+  height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 10px; padding: 12px 14px;
+  background: var(--ll-panel); border: 1px solid var(--ll-line); border-radius: var(--ll-radius);
+}
+.ll-insp-head { display: flex; flex-direction: column; gap: 4px; }
+.ll-insp-title { font-family: var(--ll-display); font-weight: 700; font-size: 20px; line-height: 1.2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.ll-insp-title .ll-chip { font-family: var(--ll-font); }
+.ll-insp-range { font-family: var(--ll-mono); font-size: 13px; color: var(--ll-text-2); }
+.ll-insp-sec { display: flex; flex-direction: column; gap: 8px; }
+.ll-insp .ll-field { gap: 4px; }
+.ll-insp .ll-slider { min-height: 26px; }
+.ll-insp .ll-insp-warns { gap: 6px; }
+.ll-insp .ll-note { padding: 8px 12px; font-size: 13px; }
+.ll-insp .ll-input, .ll-insp .ll-select { min-height: 36px; }
+.ll-insp .ll-btn { min-height: 36px; }
+.ll-insp .ll-slider { margin: -2px 0; }
+.ll-insp .ll-seg { display: flex; flex-wrap: wrap; width: 100%; }
+.ll-insp .ll-seg-btn { padding: 0 11px; flex: 1 1 auto; min-height: 30px; }
+.ll-insp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ll-insp-slide { display: grid; grid-template-columns: minmax(0, 1fr) 46px; align-items: center; gap: 10px; }
+.ll-insp-pct { font-family: var(--ll-mono); font-size: 13px; color: var(--ll-text-2); text-align: right; }
+.ll-insp-time .ll-input { font-family: var(--ll-mono); }
+.ll-insp-actions { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--ll-line); margin-top: 0; padding-top: 10px; }
+.ll-insp-actions .ll-btn { flex: 1 1 auto; padding: 0 12px; }
+.ll-insp-look { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.ll-insp-look .ll-input { flex: 1 1 140px; }
+.ll-insp-tips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.ll-insp-tips li { display: flex; gap: 10px; color: var(--ll-text-2); font-size: 14px; }
+.ll-insp-tips .ll-icon { color: var(--ll-accent); margin-top: 2px; }
+.ll-insp-pal { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.ll-insp-pcell { position: relative; width: 44px; height: 44px; }
+.ll-insp-pcolor { appearance: none; -webkit-appearance: none; width: 44px; height: 44px; padding: 0; border: 2px solid var(--ll-line-strong); border-radius: 50%; background: none; cursor: pointer; overflow: hidden; }
+.ll-insp-pcolor::-webkit-color-swatch-wrapper { padding: 0; }
+.ll-insp-pcolor::-webkit-color-swatch { border: none; border-radius: 50%; }
+.ll-insp-pcolor::-moz-color-swatch { border: none; border-radius: 50%; }
+.ll-insp-prem {
+  position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid var(--ll-line-strong); background: var(--ll-raised); color: var(--ll-text-2); cursor: pointer;
+}
+.ll-insp-prem:hover { color: var(--ll-bad); border-color: var(--ll-bad); }
+.ll-insp-warns { display: flex; flex-direction: column; gap: 8px; }
+.ll-insp-warns .ll-note p { margin: 0; }
+`;
+
+// What each effect lets you edit. c1/c2: color labels, b: [prop, label] brightness sliders.
+const CAPS = {
+  hold: { c1: 'Color', b: [['brightness', 'Brightness']] },
+  fade: { c1: 'From', c2: 'To', b: [['brightness', 'From'], ['brightness2', 'To']] },
+  pulse: { c1: 'Color', b: [['brightness', 'Peak'], ['brightness2', 'Rest']], every: true },
+  twinkle: { c1: 'Color', b: [['brightness', 'Peak'], ['brightness2', 'Rest']], every: true },
+  chase: { c1: 'From', c2: 'To', b: [['brightness', 'Lit'], ['brightness2', 'Others']], every: true },
+  blackout: { b: [] },
+  reveal: { b: [['brightness', 'Brightness']], sealed: true },
+};
+
+const EVERY_OPTIONS = [
+  { value: 0.5, label: 'Twice a beat' },
+  { value: 1, label: 'Every beat' },
+  { value: 2, label: 'Every 2 beats' },
+  { value: 4, label: 'Every bar' },
+];
+
+const MIN_DUR = 0.2;
+const EPS = 1e-6;
+
+/** Caps shared by every effect in the list. A single effect gives its own caps. */
+function capsFor(effects) {
+  const uniq = [...new Set(effects)];
+  if (uniq.length === 1) return CAPS[uniq[0]] || CAPS.hold;
+  const all = (fn) => uniq.every((e) => fn(CAPS[e] || {}));
+  return {
+    c1: all((c) => c.c1) ? 'Color' : null,
+    b: all((c) => c.b && c.b.length) ? [['brightness', 'Brightness']] : [],
+    every: all((c) => c.every),
+  };
+}
+
+const pct = (v) => `${Math.round((Number.isFinite(v) ? v : 0) * 100)}%`;
+
+export function createInspector(root, ctx) {
+  const { store } = ctx;
+  const el = h('div', { class: 'll-insp', dataset: { testid: 'inspector' } });
+  root.appendChild(el);
+
+  let alive = true;
+  let lastKey = null;
+  let lastIds = '';
+  let syncs = [];
+  let looking = null; // { name } while the "Save as look" form is open
+
+  const activeEl = () => {
+    const r = el.getRootNode();
+    return r && r.activeElement ? r.activeElement : null;
+  };
+  const isFocused = (node) => {
+    const a = activeEl();
+    return !!a && (a === node || node.contains(a));
+  };
+
+  // ---------------------------------------------------------- selection
+  function selection() {
+    const st = store.get();
+    if (!st.show) return [];
+    const out = [];
+    for (const id of st.sel.clipIds) {
+      const f = findClip(st.show, id);
+      if (f) out.push(f);
+    }
+    return out;
+  }
+
+  function structKey(sel) {
+    const st = store.get();
+    if (!st.show) return 'none';
+    if (!sel.length) return `empty|${st.show.palette.length}`;
+    const effects = sel.map((s) => s.clip.effect);
+    return JSON.stringify([
+      sel.map((s) => s.clip.id), effects, sel[0].track.id, sel.length === 1 ? sel[0].track.target : null,
+      st.show.palette.join(','),
+    ]);
+  }
+
+  // --------------------------------------------------------- live edits
+  // Slider and colour drags: the first change of a drag is one undo step (it keeps the state from
+  // before the drag); every later change of the same drag skips history. end() closes the drag.
+  function liveEditor(label) {
+    let open = false;
+    return {
+      reset() { open = false; },
+      end() { open = false; },
+      input(apply) {
+        store.update(apply, open ? { undo: false } : { label });
+        open = true;
+      },
+    };
+  }
+
+  function editClips(ids, label, fn, opts = {}) {
+    store.update((d) => {
+      for (const id of ids) {
+        const f = findClip(d, id);
+        if (f) fn(f.clip, f.track, d);
+      }
+    }, { label, ...opts });
+  }
+
+  // -------------------------------------------------------------- build
+  function focusKey() {
+    const a = activeEl();
+    if (!a || !el.contains(a)) return null;
+    const holder = a.closest('[data-k]');
+    return holder ? holder.dataset.k : null;
+  }
+
+  function restoreFocus(key) {
+    if (!key) return;
+    const holder = el.querySelector(`[data-k="${key}"]`);
+    if (!holder) return;
+    const target = holder.matches('input,select,button,textarea') ? holder
+      : holder.querySelector('button.is-on, input, select, button');
+    if (target) target.focus({ preventScroll: true });
+  }
+
+  function runSyncs() {
+    for (const fn of syncs) { try { fn(); } catch (e) { console.warn(e); } }
+  }
+
+  function build() {
+    const key = focusKey();
+    const scroll = el.scrollTop;
+    clear(el);
+    syncs = [];
+    const st = store.get();
+    if (!st.show) return;
+    const sel = selection();
+    if (!sel.length) emptyView(st.show);
+    else clipView(sel);
+    runSyncs();
+    el.scrollTop = scroll;
+    restoreFocus(key);
+  }
+
+  // ----------------------------------------------------- nothing selected
+  function emptyView(show) {
+    const tips = [
+      ['plus', 'Double-click a track to add a clip.'],
+      ['grip', 'Drag the edges of a clip to change its length.'],
+      ['play', 'Press Space to play and pause.'],
+    ];
+    el.appendChild(h('div', { class: 'll-insp-head' },
+      h('h2', { class: 'll-insp-title' }, 'Nothing selected'),
+      h('ul', { class: 'll-insp-tips' }, tips.map(([ic, text]) => h('li', null, icon(ic, 16), h('span', null, text))))));
+
+    const live = liveEditor('Change show color');
+    const row = h('div', { class: 'll-insp-pal', dataset: { k: 'palette' } });
+    const inputs = [];
+    show.palette.forEach((color, i) => {
+      const input = h('input', {
+        type: 'color', class: 'll-insp-pcolor', value: color, title: `Show color ${i + 1}`,
+        attrs: { 'aria-label': `Show color ${i + 1}` },
+        onPointerdown: () => live.reset(),
+        onInput: (e) => { const v = e.target.value.toUpperCase(); live.input((d) => { d.palette[i] = v; }); },
+        onChange: () => live.end(),
+      });
+      inputs.push(input);
+      const cell = h('div', { class: 'll-insp-pcell' }, input);
+      if (show.palette.length > 2) {
+        cell.appendChild(h('button', {
+          type: 'button', class: 'll-insp-prem', title: 'Remove color', attrs: { 'aria-label': `Remove show color ${i + 1}` },
+          onClick: () => store.update((d) => { d.palette.splice(i, 1); }, { label: 'Remove show color' }),
+        }, icon('close', 12)));
+      }
+      row.appendChild(cell);
+    });
+    const addBtn = h('button', {
+      type: 'button', class: 'll-btn', disabled: show.palette.length >= 8,
+      onClick: () => store.update((d) => { if (d.palette.length < 8) d.palette.push('#FFFFFF'); }, { label: 'Add show color' }),
+    }, icon('plus', 16), 'Add color');
+    el.appendChild(h('div', { class: 'll-insp-sec' },
+      h('h3', { class: 'll-h2', style: 'font-size:16px' }, 'Show colors'),
+      h('p', { class: 'll-hint' }, 'These are the colors offered when you pick one for a clip. Between 2 and 8.'),
+      row,
+      h('div', null, addBtn)));
+    syncs.push(() => {
+      const pal = store.get().show.palette;
+      inputs.forEach((inp, i) => { if (pal[i] && !isFocused(inp)) inp.value = pal[i]; });
+    });
+  }
+
+  // ------------------------------------------------------- clip controls
+  function clipView(sel) {
+    const st = store.get();
+    const show = st.show;
+    const ids = sel.map((s) => s.clip.id);
+    const multi = sel.length > 1;
+    const effects = sel.map((s) => s.clip.effect);
+    const uniform = new Set(effects).size === 1 ? effects[0] : null;
+    const caps = capsFor(effects);
+    const first = () => {
+      const f = findClip(store.get().show, ids[0]);
+      return f ? f.clip : sel[0].clip;
+    };
+    const effectName = (id) => EFFECTS.find((e) => e.id === id)?.name ?? id;
+
+    // heading
+    const head = h('div', { class: 'll-insp-head' });
+    if (multi) {
+      head.appendChild(h('h2', { class: 'll-insp-title' }, `${sel.length} clips`));
+    } else {
+      const { track } = sel[0];
+      const rangeEl = h('div', { class: 'll-insp-range' });
+      head.appendChild(h('h2', { class: 'll-insp-title' },
+        h('span', { dataset: { role: 'title' } }, effectName(uniform)),
+        h('span', { class: 'll-chip' }, targetName(show, track.target))));
+      head.appendChild(rangeEl);
+      syncs.push(() => {
+        const f = findClip(store.get().show, ids[0]);
+        if (!f) return;
+        const c = f.clip;
+        const loc = locate(store.get().show, c.start);
+        let bars = '';
+        if (loc.segment) {
+          const n = c.dur / (beatDur(loc.segment) * (loc.segment.beatsPerBar || 4));
+          const r = Math.round(n * 10) / 10;
+          bars = `, ${r} ${r === 1 ? 'bar' : 'bars'}`;
+        }
+        rangeEl.textContent = `${fmtTime(c.start)} to ${fmtTime(c.start + c.dur)}${bars}`;
+        head.querySelector('[data-role=title]').textContent = effectName(c.effect);
+      });
+    }
+    el.appendChild(head);
+
+    const body = h('div', { class: 'll-insp-sec' });
+    el.appendChild(body);
+
+    // name (single only)
+    if (!multi) {
+      const input = h('input', {
+        type: 'text', class: 'll-input', maxLength: 40, placeholder: 'Optional, shown on the clip', value: first().name || '',
+        dataset: { k: 'name' },
+        onChange: (e) => {
+          const v = e.target.value.trim();
+          editClips(ids, 'Rename clip', (c) => { if (v) c.name = v; else delete c.name; });
+          e.target.value = first().name || '';
+        },
+      });
+      input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input.value = first().name || ''; input.blur(); } });
+      body.appendChild(field('Name', input));
+      syncs.push(() => { if (!isFocused(input)) input.value = first().name || ''; });
+    }
+
+    // effect
+    const seg = segmented(EFFECTS.map((e) => ({ value: e.id, label: e.name })), uniform || undefined,
+      (v) => editClips(ids, 'Change effect', (c) => { c.effect = v; }));
+    seg.dataset.k = 'effect';
+    body.appendChild(field('Effect', seg));
+    syncs.push(() => { const e = new Set(ids.map((id) => findClip(store.get().show, id)?.clip.effect)); seg.setValue(e.size === 1 ? [...e][0] : undefined); });
+
+    // colors
+    const colorField = (label, prop) => {
+      const live = liveEditor(`Change ${label.toLowerCase()} color`);
+      let viaClick = false;
+      const apply = (v) => (d) => {
+        for (const id of ids) { const f = findClip(d, id); if (f) f.clip[prop] = v; }
+      };
+      const picker = colorPicker(first()[prop], show.palette, (c) => {
+        live.input(apply(c));
+        if (viaClick) live.end();
+      }, { allowReveal: true });
+      picker.addEventListener('click', () => { viaClick = true; setTimeout(() => { viaClick = false; }, 0); }, true);
+      picker.addEventListener('change', () => live.end());
+      picker.dataset.k = `color-${prop}`;
+      syncs.push(() => { if (!isFocused(picker)) picker.setValue(first()[prop]); });
+      body.appendChild(field(label, picker));
+    };
+    if (caps.sealed && uniform) {
+      body.appendChild(h('div', { class: 'll-note ll-note--sealed' }, icon('lock', 16),
+        h('span', null, 'Uses the sealed color. Rehearsals show it in gold.')));
+    }
+    if (caps.c1) colorField(caps.c1, 'color');
+    if (caps.c2) colorField(caps.c2, 'color2');
+
+    // brightness
+    const sliderField = (label, prop) => {
+      const live = liveEditor(`Change ${label.toLowerCase()} brightness`);
+      const out = h('span', { class: 'll-insp-pct' }, pct(first()[prop]));
+      const apply = (v) => (d) => {
+        for (const id of ids) { const f = findClip(d, id); if (f) f.clip[prop] = v; }
+      };
+      const input = slider(first()[prop], { min: 0, max: 1, step: 0.01 }, (v) => {
+        out.textContent = pct(v);
+        live.input(apply(v));
+      });
+      input.dataset.k = `bri-${prop}`;
+      input.setAttribute('aria-valuetext', pct(first()[prop]));
+      input.addEventListener('pointerdown', () => live.reset());
+      input.addEventListener('change', () => {
+        const v = Number(input.value);
+        out.textContent = pct(v);
+        input.setAttribute('aria-valuetext', pct(v));
+        live.end();
+      });
+      syncs.push(() => {
+        const v = first()[prop];
+        out.textContent = pct(v);
+        if (!isFocused(input)) input.value = v;
+      });
+      const text = caps.b.length > 1 ? `Brightness: ${label}` : 'Brightness';
+      body.appendChild(field(text, h('div', { class: 'll-insp-slide' }, input, out)));
+    };
+    for (const [prop, label] of caps.b) sliderField(label, prop);
+
+    // rhythm
+    if (caps.every) {
+      const sel2 = h('select', {
+        class: 'll-select', dataset: { k: 'every' },
+        onChange: (e) => { const v = Number(e.target.value); editClips(ids, 'Change rhythm', (c) => { c.every = v; }); },
+      }, EVERY_OPTIONS.map((o) => h('option', { value: String(o.value) }, o.label)));
+      sel2.value = String(first().every);
+      body.appendChild(field('Rhythm', sel2));
+      syncs.push(() => { if (!isFocused(sel2)) sel2.value = String(first().every); });
+    }
+
+    // timing, warnings (single only)
+    if (!multi) {
+      timingSection(body, sel[0], ids);
+      warningsSection(body, ids);
+    }
+
+    // actions
+    const actions = h('div', { class: 'll-insp-actions', dataset: { k: 'actions' } });
+    el.appendChild(actions);
+    const renderActions = () => {
+      clear(actions);
+      if (looking && !multi) {
+        const input = h('input', {
+          type: 'text', class: 'll-input', maxLength: 40, placeholder: 'Name this look', value: looking.name,
+          attrs: { 'aria-label': 'Look name' },
+          onInput: (e) => { looking.name = e.target.value; },
+        });
+        const save = () => saveAsLook(looking.name);
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); save(); }
+          else if (e.key === 'Escape') { e.preventDefault(); looking = null; renderActions(); }
+        });
+        actions.appendChild(h('div', { class: 'll-insp-look' }, input,
+          h('button', { type: 'button', class: 'll-btn ll-btn--primary', onClick: save }, icon('check', 16), 'Save'),
+          h('button', { type: 'button', class: 'll-btn ll-btn--ghost', onClick: () => { looking = null; renderActions(); } }, 'Cancel')));
+        input.focus({ preventScroll: true });
+        return;
+      }
+      if (!multi) {
+        actions.appendChild(h('button', {
+          type: 'button', class: 'll-btn', dataset: { act: 'look' },
+          onClick: () => { looking = { name: '' }; renderActions(); },
+        }, icon('bolt', 16), 'Save as look'));
+        actions.appendChild(h('button', { type: 'button', class: 'll-btn', dataset: { act: 'duplicate' }, onClick: () => duplicate(ids[0]) }, icon('copy', 16), 'Duplicate'));
+      }
+      actions.appendChild(h('button', { type: 'button', class: 'll-btn ll-btn--danger', dataset: { act: 'delete' }, onClick: () => remove(ids) }, icon('trash', 16), 'Delete'));
+    };
+    renderActions();
+  }
+
+  // ------------------------------------------------------------- timing
+  function neighbours(show, track, clip) {
+    const total = showDuration(show) || Infinity;
+    let prevEnd = 0;
+    let nextStart = total;
+    for (const o of track.clips) {
+      if (o.id === clip.id) continue;
+      if (o.start < clip.start) prevEnd = Math.max(prevEnd, o.start + o.dur);
+      else nextStart = Math.min(nextStart, o.start);
+    }
+    return { prevEnd, nextStart, total };
+  }
+
+  function timingSection(body, sel0, ids) {
+    const id = ids[0];
+    const live = () => findClip(store.get().show, id);
+    const startIn = h('input', { type: 'text', class: 'll-input', inputMode: 'decimal', autocomplete: 'off', dataset: { k: 'start' } });
+    const lenIn = h('input', { type: 'text', class: 'll-input', inputMode: 'decimal', autocomplete: 'off', dataset: { k: 'length' } });
+    const barLine = h('div', { class: 'll-hint' });
+    const paint = () => {
+      const f = live();
+      if (!f) return;
+      if (!isFocused(startIn)) startIn.value = fmtTime(f.clip.start);
+      if (!isFocused(lenIn)) lenIn.value = fmtTime(f.clip.dur);
+      const bb = barBeatAt(store.get().show, f.clip.start);
+      barLine.textContent = store.get().show.segments.length ? `Starts at bar ${bb.bar}, beat ${bb.beat}.` : '';
+    };
+    const forceValues = () => {
+      const f = live();
+      if (!f) return;
+      startIn.value = fmtTime(f.clip.start);
+      lenIn.value = fmtTime(f.clip.dur);
+    };
+    const bind = (input, which) => {
+      input.addEventListener('change', () => {
+        const v = parseTime(input.value);
+        const f = live();
+        if (!f || !Number.isFinite(v)) { forceValues(); return; }
+        const { prevEnd, nextStart, total } = neighbours(store.get().show, f.track, f.clip);
+        if (which === 'start') {
+          const start = Math.min(Math.max(v, prevEnd), Math.max(prevEnd, nextStart - f.clip.dur));
+          if (Math.abs(start - f.clip.start) > EPS) editClips(ids, 'Move clip', (c) => { c.start = start; });
+        } else {
+          const dur = Math.min(Math.max(v, MIN_DUR), Math.max(MIN_DUR, Math.min(nextStart, total) - f.clip.start));
+          if (Math.abs(dur - f.clip.dur) > EPS) editClips(ids, 'Resize clip', (c) => { c.dur = dur; });
+        }
+        forceValues();
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+        else if (e.key === 'Escape') { forceValues(); input.blur(); }
+      });
+    };
+    bind(startIn, 'start');
+    bind(lenIn, 'length');
+    body.appendChild(h('div', { class: 'll-insp-sec ll-insp-time' },
+      h('div', { class: 'll-insp-two' }, field('Start', startIn), field('Length', lenIn)),
+      barLine));
+    forceValues();
+    syncs.push(paint);
+  }
+
+  // ----------------------------------------------------------- warnings
+  function warningsSection(body, ids) {
+    const box = h('div', { class: 'll-insp-warns' });
+    body.appendChild(box);
+    const paint = () => {
+      const show = store.get().show;
+      const f = findClip(show, ids[0]);
+      clear(box);
+      if (!f) return;
+      const fixtureIds = targetFixtureIds(show, f.track.target);
+      const seen = new Set();
+      const fadeOnLight = f.clip.effect === 'fade';
+      fixtureIds.forEach((fid, i) => {
+        const fx = fixtureById(show, fid);
+        if (!fx) return;
+        let msg = null;
+        try {
+          msg = degraded(f.clip, {
+            show, fixtureId: fid, fixtureIndex: i, fixtureCount: fixtureIds.length, speed: fx.speed, revealColor: ctx.revealColor?.(),
+          });
+        } catch { msg = null; }
+        if (msg) seen.add(msg);
+      });
+      if (seen.size) {
+        box.appendChild(h('div', { class: 'll-note ll-note--warn' }, icon('alert', 16),
+          h('div', null, [...seen].map((m) => h('p', null, m)))));
+      }
+      if (fadeOnLight) {
+        box.appendChild(h('p', { class: 'll-hint' }, 'The light runs this fade on its own. Limelight sends one command and the light does the rest, so it stays smooth.'));
+      }
+    };
+    paint();
+    syncs.push(paint);
+  }
+
+  // ------------------------------------------------------------ actions
+  function saveAsLook(name) {
+    const f = findClip(store.get().show, selection()[0]?.clip.id);
+    const nm = String(name || '').trim();
+    if (!f) return;
+    if (!nm) { ctx.toast('Give the look a name first.', 'warn'); return; }
+    const c = f.clip;
+    store.update((d) => {
+      d.looks.push({
+        id: uid('lk'), name: nm, effect: c.effect, color: c.color, color2: c.color2,
+        brightness: c.brightness, brightness2: c.brightness2, every: c.every,
+      });
+    }, { label: 'Save look' });
+    looking = null;
+    ctx.toast('Look saved.', 'ok');
+    build();
+  }
+
+  function duplicate(id) {
+    const show = store.get().show;
+    const f = findClip(show, id);
+    if (!f) return;
+    const { clip, track } = f;
+    const total = showDuration(show) || Infinity;
+    // the original counts as taken space too, so a copy never lands on top of it
+    const others = track.clips.slice().sort((a, b) => a.start - b.start);
+    const place = (from) => {
+      let cand = from;
+      for (const o of others) {
+        if (cand < o.start + o.dur - EPS && cand + clip.dur > o.start + EPS) cand = o.start + o.dur;
+      }
+      return cand + clip.dur <= total + EPS ? cand : null;
+    };
+    const start = place(clip.start + clip.dur) ?? place(0);
+    if (start == null) { ctx.toast('There is no free space for a copy on this track.', 'warn'); return; }
+    const copy = { ...structuredClone(clip), id: uid('cl'), start };
+    store.update((d) => {
+      const tr = d.tracks.find((t) => t.id === track.id);
+      if (!tr) return;
+      tr.clips.push(copy);
+      tr.clips.sort((a, b) => a.start - b.start);
+    }, { label: 'Duplicate clip' });
+    store.set({ sel: { clipIds: [copy.id], trackId: track.id } });
+  }
+
+  function remove(ids) {
+    store.update((d) => {
+      for (const tr of d.tracks) tr.clips = tr.clips.filter((c) => !ids.includes(c.id));
+    }, { label: ids.length > 1 ? 'Delete clips' : 'Delete clip' });
+    store.set({ sel: { clipIds: [], trackId: null } });
+  }
+
+  // -------------------------------------------------------------- store
+  function onChange() {
+    if (!alive) return;
+    const sel = selection();
+    const key = structKey(sel);
+    if (key !== lastKey) {
+      const ids = sel.map((s) => s.clip.id).join(',');
+      if (ids !== lastIds) looking = null;
+      lastIds = ids;
+      lastKey = key;
+      build();
+    } else {
+      runSyncs();
+    }
+  }
+
+  const unsub = store.subscribe(onChange, ['show', 'sel', 'revealPreview']);
+  lastKey = structKey(selection());
+  lastIds = selection().map((s) => s.clip.id).join(',');
+  build();
+
+  return {
+    destroy() {
+      alive = false;
+      unsub();
+      el.remove();
+    },
+  };
+}
