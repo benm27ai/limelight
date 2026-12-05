@@ -1,4 +1,4 @@
-# Limelight 0.2.1 technical contracts
+# Limelight 0.2.2 technical contracts
 
 Read `PLAN.md` first for what Limelight is. This file is the contract every module codes against. If your brief and this file disagree, this file wins; if this file is silent, make the simplest choice and note it in your final report.
 
@@ -21,7 +21,7 @@ limelight-ha/
         analyze.js  roughcut.js
       app/                         DOM code
         ui.js  styles.js  store.js  hass-api.js  mock-hass.js  demo-data.js
-        version.js                 VERSION (equal to const.py and manifest.json) and the top bar's version note
+        version.js                 VERSION (equal to const.py and manifest.json), ENGINE_VERSION, and the top bar's version note
         audio.js  main.js
         views/ shows.js song.js lights.js roughcut.js studio.js timeline.js
                inspector.js stage.js finale.js rehearse.js remote.js
@@ -503,7 +503,15 @@ ctx.openShow(docOrId, view)  ctx.closeShow()     // used by the shows screen
 
 ### 6.8 Version note
 
-The right end of the top bar shows the editor's version, `v<VERSION>` from `app/version.js`. `limelight-panel.js` reads the version Home Assistant is running from its own `?v=` and passes it to `mountApp(root, {api, serverVersion})` (null in the demo). If the two differ, the note turns amber and adds what to do: "refresh page" when the page is older (Safari kept old files), "restart Home Assistant" when the page is newer (files updated, Home Assistant not restarted). The tooltip says it in full. `tests/test_version.py` checks that `const.py`, `manifest.json` and `app/version.js` agree.
+The right end of the top bar shows the version of the editor files the page loaded, `v<VERSION>` from `app/version.js`. It knows three things:
+
+- the page's `VERSION` and `ENGINE_VERSION` (the last version that changed anything Home Assistant only loads at startup: the Python files, `services.yaml`, strings, or `manifest.json` apart from its version),
+- the version Home Assistant started with, which `limelight-panel.js` reads from its own `?v=` and passes as `mountApp(root, {api, serverVersion})` (null in the demo),
+- the installed files, from importing `app/version.js?check=<time>` (a new URL, so not cached) when the app mounts and whenever the page becomes visible again.
+
+It turns amber and says "restart Home Assistant" when the newest known `ENGINE_VERSION` is above the version Home Assistant started with, and "refresh page" when the installed files, or Home Assistant, are newer than the page. Otherwise it stays grey, so an editor-only update needs no restart. The tooltip says it in full.
+
+`tests/test_version.py` checks that `const.py`, `manifest.json` and `app/version.js` agree, and fails when engine files change without `ENGINE_VERSION` (and `tests/fixtures/engine_fingerprint.json`) moving to the new version.
 
 ### 6.6 Look and feel
 

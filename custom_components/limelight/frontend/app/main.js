@@ -6,7 +6,7 @@ import { createStore } from './store.js';
 import { createTransport } from './audio.js';
 import { migrate, showDuration } from '../core/model.js';
 import { callsForState } from '../core/live.js';
-import { VERSION, versionNote } from './version.js';
+import { VERSION, ENGINE_VERSION, versionNote } from './version.js';
 
 const FONTS_ID = 'limelight-fonts';
 const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@400;500&display=swap';
@@ -150,10 +150,17 @@ export function mountApp(root, { api, serverVersion = null }) {
     onClick: () => store.redo(),
   }, icon('redo'));
   const showBar = h('div', { class: 'll-showbar', hidden: true }, backBtn, nameWrap, saveEl, h('div', { class: 'll-hist' }, undoBtn, redoBtn));
-  const note = versionNote(VERSION, serverVersion);
-  const versionEl = h('div', {
-    class: `ll-version${note.warn ? ' is-warn' : ''}`, title: note.title,
-  },note.text, note.extra ? h('span', { class: 'll-version-extra' }, ` · ${note.extra}`) : null);
+  const versionEl = h('div', { class: 'll-version' });
+  const pageBuild = { version: VERSION, engine: ENGINE_VERSION };
+  function showVersion(installed) {
+    const note = versionNote(pageBuild, serverVersion, installed);
+    versionEl.className = `ll-version${note.warn ? ' is-warn' : ''}`;
+    versionEl.title = note.title;
+    clear(versionEl);
+    versionEl.append(note.text);
+    if (note.extra) versionEl.append(h('span', { class: 'll-version-extra' }, ` · ${note.extra}`));
+  }
+  showVersion(null);
   const topEl = h('header', { class: 'll-top' }, brand, h('span', { class: 'll-sep' }), showBar, versionEl);
 
   const tabButtons = new Map();
@@ -532,6 +539,20 @@ export function mountApp(root, { api, serverVersion = null }) {
   }
   window.addEventListener('keydown', onKeyDown);
   disposers.push(() => window.removeEventListener('keydown', onKeyDown));
+
+  // -------------------------------------------------------------- version
+  // Read the installed version.js afresh (a new URL skips the cache), so the
+  // badge can tell a stale page from an update that needs a restart.
+  async function checkInstalled() {
+    try {
+      const m = await import(`./version.js?check=${Date.now()}`);
+      if (!destroyed) showVersion({ version: m.VERSION, engine: m.ENGINE_VERSION });
+    } catch { /* offline or blocked: keep what the page knows */ }
+  }
+  const onVisible = () => { if (document.visibilityState === 'visible') checkInstalled(); };
+  document.addEventListener('visibilitychange', onVisible);
+  disposers.push(() => document.removeEventListener('visibilitychange', onVisible));
+  checkInstalled();
 
   // ---------------------------------------------------------------- start
   syncShell();
