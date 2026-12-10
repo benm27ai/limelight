@@ -31,6 +31,7 @@ from .const import (
 )
 from .audio import AudioError, LimelightAudioFileView, LimelightAudioUploadView, valid_key
 from .engine import Engine, EngineError
+from .hls import LimelightHlsView, LimelightLoopView
 from .keeper import LimelightKeeperView
 from .storage import LimelightStorage
 from .websocket_api import async_register_commands
@@ -60,6 +61,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(LimelightKeeperView())
         hass.http.register_view(LimelightAudioUploadView())
         hass.http.register_view(LimelightAudioFileView())
+        hass.http.register_view(LimelightLoopView())
+        hass.http.register_view(LimelightHlsView())
         async_register_commands(hass)
         flags["views"] = True
 

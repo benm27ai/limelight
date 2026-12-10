@@ -15,6 +15,8 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .audio import async_video_url, content_type
+from .const import ASSET_URI_PREFIX, FILE_URI_PREFIX
+from .hls import async_loop_url
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,6 +32,7 @@ class TvItem:
     player: str
     url: str
     loop: bool
+    mime: str
     started: asyncio.Event = field(default_factory=asyncio.Event)
     ended: asyncio.Event = field(default_factory=asyncio.Event)
     started_at: float = 0.0
@@ -50,10 +53,21 @@ class TvScreen:
         return self._item
 
     async def async_play(self, player: str, uri: str, loop: bool = True) -> TvItem:
-        """Play a stored or built-in video. Raises AudioError if it cannot be found."""
-        url = await async_video_url(self.hass, uri)
+        """Play a stored or built-in video. Raises AudioError if it cannot be found.
+
+        A looped video plays as a repeating playlist when it can (no break on the TV);
+        otherwise it is sent again each time it ends.
+        """
+        url = await async_video_url(self.hass, uri)  # also checks the file is there
+        mime = content_type(url)
+        if loop:
+            name = uri[len(ASSET_URI_PREFIX):] if uri.startswith(ASSET_URI_PREFIX) else (
+                uri[len(FILE_URI_PREFIX):] if uri.startswith(FILE_URI_PREFIX) else None)
+            playlist = await async_loop_url(self.hass, name) if name else None
+            if playlist:
+                url, mime = playlist, "application/x-mpegURL"
         previous = self._item
-        item = TvItem(player, url, loop)
+        item = TvItem(player, url, loop, mime)
         self._item = item
         if previous is not None:
             previous.ended.set()  # replaced
@@ -87,7 +101,7 @@ class TvScreen:
             {
                 "entity_id": item.player,
                 "media_content_id": item.url,
-                "media_content_type": content_type(item.url),
+                "media_content_type": item.mime,
             },
         )
 

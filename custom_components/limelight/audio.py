@@ -89,6 +89,9 @@ def _local_base(hass: HomeAssistant) -> str:
     return base.rstrip("/")
 
 
+local_base = _local_base
+
+
 async def async_speaker_url(hass: HomeAssistant, key: str, missing: str | None = None) -> str:
     """The link a speaker or TV on the home network uses to fetch a stored file."""
     path = audio_path(hass, key)
@@ -172,6 +175,11 @@ class LimelightAudioUploadView(HomeAssistantView):
             return self.json_message("The file was empty.", 400)
 
         await hass.async_add_executor_job(partial.replace, target)
+        if ext in VIDEO_EXTENSIONS:
+            # cut it into pieces now, so it can loop smoothly on the TV straight away
+            from .hls import async_prepare  # noqa: PLC0415 - hls imports this module
+
+            hass.async_create_background_task(async_prepare(hass, key), "limelight video pieces")
 
         # Drop the file this one replaces, if the editor named it.
         old = audio_path(hass, request.query.get("replace", ""))

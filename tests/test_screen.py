@@ -70,6 +70,7 @@ async def tv(hass, setup_integration, fast, monkeypatch):
     hass.data[DOMAIN]["engine"] = rig.engine  # so the service drives this engine's TV
     yield rig
     await rig.engine.async_shutdown()
+    (folder / KEY).unlink(missing_ok=True)
 
 
 async def _screen(hass, video, loop=True):
@@ -86,7 +87,9 @@ async def test_service_plays_a_stored_video_on_the_tv(hass, tv):
 
 async def test_black_is_built_in_and_off_closes_the_player(hass, tv):
     await _screen(hass, "black")
-    assert tv.tv_plays() == [f"{BASE}/limelight_static/media/black.mp4"]
+    assert tv.tv_plays() == [f"{BASE}/api/limelight/loop/black.m3u8"]  # a repeating playlist
+    (play,) = tv.calls("media_player", "play_media")
+    assert play["media_content_type"] == "application/x-mpegURL"
     await _screen(hass, "off")
     assert tv.calls("media_player", "turn_off") == [{"entity_id": TV}]
 
@@ -144,7 +147,7 @@ async def test_intro_plays_before_the_song_then_the_tv_goes_dark(hass, tv):
     await wait_state(tv.engine, "finished")
     order = [d["media_content_id"] for d in tv.calls("media_player", "play_media")]
     assert order[0].endswith(KEY)  # the intro first, on the TV
-    assert order[1].endswith("black.mp4")  # then the TV goes dark
+    assert order[1].endswith("black.m3u8")  # then the TV goes dark
     assert order[2] == "spotify:track:t0"  # and the song starts on the speaker
     assert "intro" in states and states.index("intro") < states.index("running")
 
@@ -158,7 +161,7 @@ async def test_the_song_waits_for_the_intro_to_end(hass, tv):
     intro_at = times["play_media" + f"{BASE}/api/limelight/audio/{KEY}"]
     song_at = times["play_mediaspotify:track:t0"]
     assert song_at - intro_at >= 0.4
-    assert not any(p.endswith("black.mp4") for p in tv.tv_plays())  # dark is off
+    assert not any("black" in p for p in tv.tv_plays())  # dark is off
 
 
 async def test_starting_later_skips_the_intro(hass, tv):
@@ -166,7 +169,7 @@ async def test_starting_later_skips_the_intro(hass, tv):
     await tv.engine.async_start("s1", rehearsal=True, from_t=0.5)
     await wait_state(tv.engine, "finished")
     assert not any(p.endswith(KEY) for p in tv.tv_plays())
-    assert any(p.endswith("black.mp4") for p in tv.tv_plays())
+    assert any(p.endswith("black.m3u8") for p in tv.tv_plays())
 
 
 async def test_a_tv_that_never_starts_the_intro_does_not_hold_up_the_show(hass, tv, monkeypatch):

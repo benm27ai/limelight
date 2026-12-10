@@ -1,4 +1,4 @@
-# Limelight 0.6.0 technical contracts
+# Limelight 0.6.1 technical contracts
 
 Read `PLAN.md` first for what Limelight is. This file is the contract every module codes against. If your brief and this file disagree, this file wins; if this file is silent, make the simplest choice and note it in your final report.
 
@@ -9,10 +9,11 @@ limelight-ha/
   PLAN.md  SPEC.md  README.md  hacs.json
   custom_components/limelight/
     __init__.py  manifest.json  const.py  config_flow.py
-    storage.py  history.py  websocket_api.py  engine.py  sync.py  keeper.py  audio.py  screen.py
+    storage.py  history.py  websocket_api.py  engine.py  sync.py  keeper.py  audio.py  screen.py  hls.py
     services.yaml  strings.json  translations/en.json
     frontend/                      served at /limelight_static/
       media/black.mp4              built-in 10 minute black video (the dark TV during a show)
+      media/black/                 the same, cut into pieces for a repeating playlist (base.m3u8, seg000.ts...)
       package.json                 {"type":"module","private":true}
       limelight-panel.js           custom element <limelight-panel>, the HA panel entry
       index.html                   demo harness: mounts the app with the mock adapter
@@ -349,7 +350,9 @@ The engine pushes a `Status` on every state change and once a second while runni
 
 ### 5.3 Services
 
-`limelight.start` (`show_id`, `rehearsal` default false), `limelight.stop` (`house_lights` default true), `limelight.reveal_now`, `limelight.nudge` (`delta_ms`), `limelight.screen` (`entity_id`: the TV's media players, `video`: a stored video key, `black` or `off`, `loop` default true). `limelight.screen` plays through the engine's TV controller (`screen.py`): `media_player.play_media` with the video's local address and its content type; `off` is `media_player.turn_off`. A looped video is played again each time the player goes from playing to idle (not if it keeps ending within 3 s, 3 times running); a player that goes off or unavailable has been taken over and is left alone.
+`limelight.start` (`show_id`, `rehearsal` default false), `limelight.stop` (`house_lights` default true), `limelight.reveal_now`, `limelight.nudge` (`delta_ms`), `limelight.screen` (`entity_id`: the TV's media players, `video`: a stored video key, `black` or `off`, `loop` default true). `limelight.screen` plays through the engine's TV controller (`screen.py`): `media_player.play_media` with the video's local address and its content type; `off` is `media_player.turn_off`. A looped video plays as a repeating playlist (below) when it can: the cast player sees one 8-hour video, so it never shows its progress bar between rounds. Otherwise, and as a fallback after 8 hours, a looped video is played again each time the player goes from playing to idle (not if it keeps ending within 3 s, 3 times running). A player that goes off or unavailable has been taken over and is left alone. Videos played once (the intro) are sent as the file itself.
+
+Repeating playlists (`hls.py`): when a video is uploaded, ffmpeg (if Home Assistant has it) copies it, without re-encoding, into 6-second pieces in `<config>/limelight_audio/<key>.hls/` (`base.m3u8`, `seg000.ts`...); this also happens the first time it is looped if missing. A video may say where its loop starts with the MP4 comment `limelight-loop-from=<seconds>` (the answer videos play their 6 s reveal once). `GET /api/limelight/loop/<key or black>.m3u8` (no login) lists the pieces before the loop start once, then the rest over and over for 8 hours, with `#EXT-X-DISCONTINUITY` between rounds; `GET /api/limelight/hls/<key or black>/segNNN.ts` (no login) serves a piece. Both answer with `Access-Control-Allow-Origin: *`, which cast players need for playlists.
 
 ### 5.4 Engine behaviour
 

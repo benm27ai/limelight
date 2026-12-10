@@ -1,13 +1,13 @@
 // The editor's own version. It must equal VERSION in const.py and "version" in
 // manifest.json; tests/test_version.py checks that.
 
-export const VERSION = '0.6.0';
+export const VERSION = '0.6.1';
 
 // The last version that changed engine code (the Python files, services.yaml,
 // strings, or manifest.json apart from its version). Only those changes need a
 // Home Assistant restart. tests/test_version.py fails when engine files change
 // and this was not moved up to the new VERSION.
-export const ENGINE_VERSION = '0.6.0';
+export const ENGINE_VERSION = '0.6.1';
 
 /**
  * Compare two dotted version strings such as '0.2.1'.

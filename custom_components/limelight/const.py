@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "limelight"
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 
 STATIC_URL = "/limelight_static"
 PANEL_URL_PATH = "limelight"
@@ -14,6 +14,9 @@ AUDIO_DIR = "limelight_audio"  # folder inside the Home Assistant config folder
 FILE_URI_PREFIX = "limelight-file:"  # compiled song address for a stored file
 ASSET_URI_PREFIX = "limelight-asset:"  # a video that ships with Limelight (black)
 ASSETS = {"black": "media/black.mp4"}  # name -> path under the frontend folder
+ASSETS_HLS_DIR = "frontend/media"  # built-in looping videos, cut into pieces: <name>/seg000.ts...
+LOOP_URL = "/api/limelight/loop"  # repeating playlists for the TV
+HLS_URL = "/api/limelight/hls"  # their pieces
 
 STORAGE_SHOWS = "limelight.shows"
 STORAGE_SEALED = "limelight.sealed"

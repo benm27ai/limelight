@@ -4,7 +4,7 @@ Limelight is a light show studio for Home Assistant. You build a show for your o
 
 ## Status
 
-Limelight is version 0.6.0. The version shows in the top right corner of the editor. Most of it has been tested only against a simulated Home Assistant and fake devices. It is in its first debugging pass on a real Home Assistant, Sonos speaker and lights, so expect rough edges. Three things are most likely to need tuning:
+Limelight is version 0.6.1. The version shows in the top right corner of the editor. Most of it has been tested only against a simulated Home Assistant and fake devices. It is in its first debugging pass on a real Home Assistant, Sonos speaker and lights, so expect rough edges. Three things are most likely to need tuning:
 
 - The Sonos position lock, which estimates where the song is. This is the largest unknown.
 - Per-light delay, the "ms early" setting for each light.
