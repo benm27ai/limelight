@@ -481,7 +481,7 @@ export function createTimeline(host, ctx) {
     const states = ctx.api?.getStates?.() || {};
     const content = h('div', { class: 'll-tl-content', dataset: { markers: '1' } });
     for (const m of show.markers || []) {
-      const name = markerName(m, states);
+      const name = markerName(m, states, show);
       const empty = m.kind === 'reveal' ? !(m.a && m.b) : !(m.run && m.run.entity);
       const el = h('div', {
         class: `ll-tl-mk ll-tl-mk--${m.kind === 'reveal' ? 'reveal' : 'run'}${empty ? ' ll-tl-mk--empty' : ''}`,

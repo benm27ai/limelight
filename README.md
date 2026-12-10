@@ -4,7 +4,7 @@ Limelight is a light show studio for Home Assistant. You build a show for your o
 
 ## Status
 
-Limelight is version 0.5.0. The version shows in the top right corner of the editor. Most of it has been tested only against a simulated Home Assistant and fake devices. It is in its first debugging pass on a real Home Assistant, Sonos speaker and lights, so expect rough edges. Three things are most likely to need tuning:
+Limelight is version 0.6.0. The version shows in the top right corner of the editor. Most of it has been tested only against a simulated Home Assistant and fake devices. It is in its first debugging pass on a real Home Assistant, Sonos speaker and lights, so expect rough edges. Three things are most likely to need tuning:
 
 - The Sonos position lock, which estimates where the song is. This is the largest unknown.
 - Per-light delay, the "ms early" setting for each light.
@@ -47,6 +47,17 @@ Before building the real show, run a 20-second test show with two or three light
 - Cut points are whole seconds, because that is what Sonos allows.
 - The music offset is set per show. A positive value makes lights fire later. The Remote nudge adjusts timing during a show, is capped at 5 seconds either way, and resets when a show starts.
 - Each light's "ms early" setting, from a flash-against-a-click test, makes that light fire early by that amount.
+
+## The TV screen
+
+The Screen tab puts videos on a TV through its built-in Chromecast (an LG TV's works; an Apple TV refuses videos from Home Assistant).
+
+- **Before the show:** a waiting video loops on the TV. Start it from the Screen tab or the Remote page.
+- **When you press Start:** an intro video plays once, with its sound through the TV's speaker, then the song and lights begin.
+- **During the show:** the TV stays dark (a built-in black video, so an OLED screen is fully off).
+- **The reveal:** a Reveal marker on the Edit tab plays the right answer video, chosen from the sealed answer at that moment, and keeps it looping. Place it about 3 seconds before the tree reveal: a TV takes a moment to start a video.
+
+Videos are stored on Home Assistant like song files, up to 300 MB each. MP4 plays best.
 
 ## Keeping your shows safe
 

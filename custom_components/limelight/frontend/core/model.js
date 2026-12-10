@@ -77,8 +77,18 @@ export function newShow(name = 'New show') {
     segments: [],
     tracks: [],
     markers: [],
+    screen: newScreen(),
     looks: defaultLooks(),
   };
+}
+
+/**
+ * The TV part of a show. player: the TV's cast media player. videos: [{key, label, duration}]
+ * stored on Home Assistant. waiting: video to loop before the show; intro: video played once
+ * when Start is pressed, before the song; dark: black screen during the show.
+ */
+export function newScreen(partial = {}) {
+  return { player: null, videos: [], waiting: null, intro: null, dark: true, ...partial };
 }
 
 /** Prefix of a compiled song address that points at a file stored on Home Assistant. */
@@ -340,6 +350,8 @@ export function migrate(doc) {
     clips: (tr.clips || []).map((c) => ({ ...newClip(), ...c })),
   }));
   show.markers = (Array.isArray(doc?.markers) ? doc.markers : []).map((m) => ({ ...newMarker(), ...m }));
+  show.screen = newScreen(doc?.screen && typeof doc.screen === 'object' ? doc.screen : {});
+  show.screen.videos = Array.isArray(show.screen.videos) ? show.screen.videos.filter((v) => v && v.key) : [];
   show.looks = Array.isArray(doc?.looks) && doc.looks.length ? doc.looks : base.looks;
   return show;
 }

@@ -12,12 +12,29 @@ const NOT_EFFECTS = new Set(['off', 'none', '']);
 
 const domainOf = (entity) => String(entity || '').split('.', 1)[0];
 
+/** Videos a pick can show on the TV besides the show's own: black, and closing the cast player. */
+export const TV_BUILTINS = { black: 'Black screen', off: 'Close the video on the TV' };
+
+/** Label of a TV video: a built-in, or one of the show's videos (Screen tab). */
+export function videoLabel(video, show) {
+  if (TV_BUILTINS[video]) return TV_BUILTINS[video];
+  const v = (show?.screen?.videos || []).find((x) => x.key === video);
+  return v ? v.label : 'A video that is gone';
+}
+
 /**
  * The Home Assistant call a pick makes, or null if the pick is empty or incomplete.
- * @param {{entity:string, effect?:string}|null} pick
+ * A pick is {entity, effect?} or, for the TV, {video} (a video key, 'black' or 'off'),
+ * which plays on the show's TV (show.screen.player) through limelight.screen.
+ * @param {{entity?:string, effect?:string, video?:string}|null} pick
+ * @param {object|null} show  needed for TV picks
  * @returns {{service:string, entity_ids:string[], data:object}|null}
  */
-export function pickCall(pick) {
+export function pickCall(pick, show = null) {
+  if (pick && pick.video) {
+    const player = show?.screen?.player;
+    return player ? { service: 'limelight.screen', entity_ids: [player], data: { video: String(pick.video) } } : null;
+  }
   if (!pick || !pick.entity) return null;
   const entity = String(pick.entity);
   switch (domainOf(entity)) {
@@ -31,6 +48,7 @@ export function pickCall(pick) {
 
 /** Value of a pick in a <select>: the entity id, plus "|effect" for a light effect. */
 export function pickValue(pick) {
+  if (pick && pick.video) return `video:${pick.video}`;
   if (!pick || !pick.entity) return '';
   return pick.effect ? `${pick.entity}|${pick.effect}` : pick.entity;
 }
@@ -39,6 +57,7 @@ export function pickValue(pick) {
 export function parsePickValue(value) {
   const v = String(value || '');
   if (!v) return null;
+  if (v.startsWith('video:')) return { video: v.slice(6) };
   const bar = v.indexOf('|');
   if (bar < 0) return { entity: v };
   return { entity: v.slice(0, bar), effect: v.slice(bar + 1) };
@@ -47,7 +66,8 @@ export function parsePickValue(value) {
 const nameOf = (states, entity) => states?.[entity]?.attributes?.friendly_name || entity;
 
 /** Plain label for a pick, e.g. "Christmas Tree: Night Sky" or "Living Room Bright". */
-export function pickLabel(pick, states) {
+export function pickLabel(pick, states, show = null) {
+  if (pick && pick.video) return `TV: ${videoLabel(pick.video, show)}`;
   if (!pick || !pick.entity) return 'Nothing';
   const name = nameOf(states, pick.entity);
   return pick.effect ? `${name}: ${pick.effect}` : name;
@@ -64,7 +84,12 @@ export function lightEffects(entityState) {
  * Everything a pick can choose from, grouped for a <select>.
  * @returns {{label:string, options:{value:string, label:string}[]}[]}  empty groups left out
  */
-export function pickOptions(states) {
+export function pickOptions(states, show = null) {
+  const tv = [];
+  if (show && show.screen) {
+    for (const v of show.screen.videos || []) tv.push({ value: pickValue({ video: v.key }), label: `Play ${v.label}` });
+    for (const [key, label] of Object.entries(TV_BUILTINS)) tv.push({ value: pickValue({ video: key }), label });
+  }
   const groups = Object.fromEntries(PICK_DOMAINS.map((d) => [d, []]));
   for (const [entity, st] of Object.entries(states || {})) {
     const d = domainOf(entity);
@@ -77,24 +102,25 @@ export function pickOptions(states) {
       groups[d].push({ value: entity, label: nameOf(states, entity) });
     }
   }
-  return PICK_DOMAINS
-    .map((d) => ({ label: GROUP_NAMES[d], options: groups[d].sort((x, y) => x.label.localeCompare(y.label)) }))
-    .filter((g) => g.options.length);
+  return [
+    { label: 'On the TV', options: tv },
+    ...PICK_DOMAINS.map((d) => ({ label: GROUP_NAMES[d], options: groups[d].sort((x, y) => x.label.localeCompare(y.label)) })),
+  ].filter((g) => g.options.length);
 }
 
 /** The picks a marker uses, with what each is for. */
 export function markerPicks(marker) {
   if (marker.kind === 'reveal') {
-    return [['a', marker.a], ['b', marker.b], ['rehearsal', marker.rehearsal]].filter(([, p]) => p && p.entity);
+    return [['a', marker.a], ['b', marker.b], ['rehearsal', marker.rehearsal]].filter(([, p]) => p && (p.entity || p.video));
   }
-  return marker.run && marker.run.entity ? [['run', marker.run]] : [];
+  return marker.run && (marker.run.entity || marker.run.video) ? [['run', marker.run]] : [];
 }
 
 /** Display name of a marker. */
-export function markerName(marker, states) {
+export function markerName(marker, states, show = null) {
   if (marker.name) return marker.name;
   if (marker.kind === 'reveal') return 'Reveal';
-  return marker.run && marker.run.entity ? pickLabel(marker.run, states) : 'Marker';
+  return marker.run && (marker.run.entity || marker.run.video) ? pickLabel(marker.run, states, show) : 'Marker';
 }
 
 /**
@@ -102,7 +128,7 @@ export function markerName(marker, states) {
  * effect, the scene's members for a scene. Scripts and automations are unknown (empty).
  */
 export function pickTouches(pick, states) {
-  if (!pick || !pick.entity) return [];
+  if (!pick || !pick.entity) return []; // TV videos change no lights
   const d = domainOf(pick.entity);
   if (d === 'light') return [pick.entity];
   if (d === 'scene') {
@@ -132,17 +158,29 @@ export function markerWarnings(show, states = null) {
   };
 
   for (const m of markers) {
-    const name = markerName(m, states);
+    const name = markerName(m, states, show);
     const add = (level, message) => out.push({ level, fixtureId: null, markerId: m.id, t: Math.min(Math.max(m.t, 0), total), message });
     if (m.t > total + 0.01) add('warn', `${name} is after the end of the show, so it will not run.`);
+    const tvPicks = markerPicks(m).filter(([, p]) => p.video);
+    const player = show.screen?.player;
+    if (tvPicks.length && !player) add('error', `${name} plays on the TV. Pick your TV on the Screen tab first.`);
+    else if (tvPicks.length && states && !states[player]) add('error', `${name}: Home Assistant has nothing called ${player}. Pick your TV again on the Screen tab.`);
+    for (const [, p] of tvPicks) {
+      if (!TV_BUILTINS[p.video] && !(show.screen?.videos || []).some((v) => v.key === p.video)) {
+        add('error', `${name} plays a video that is no longer on the Screen tab. Pick it again.`);
+      }
+    }
     if (m.kind === 'reveal') {
-      if (!pickCall(m.a) || !pickCall(m.b)) add('warn', `${name} needs something to run for both answers.`);
-    } else if (!pickCall(m.run)) {
+      if ((!pickCall(m.a, show) && !(m.a && m.a.video)) || (!pickCall(m.b, show) && !(m.b && m.b.video))) {
+        add('warn', `${name} needs something to run for both answers.`);
+      }
+    } else if (!pickCall(m.run, show) && !(m.run && m.run.video)) {
       add('warn', `${name} has nothing to run yet.`);
     }
 
     const touched = new Set();
     for (const [, pick] of markerPicks(m)) {
+      if (pick.video) continue;
       if (states && !states[pick.entity]) {
         add('error', `${name}: Home Assistant has nothing called ${pick.entity}. Pick it again.`);
         continue;

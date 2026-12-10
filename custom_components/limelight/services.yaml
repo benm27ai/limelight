@@ -44,3 +44,28 @@ nudge:
           min: -2000
           max: 2000
           unit_of_measurement: ms
+screen:
+  name: TV screen
+  description: Shows a video on a TV (a Chromecast-type player), keeps it looping, makes it black, or closes the cast player.
+  fields:
+    entity_id:
+      name: TV
+      description: The TV's cast media player.
+      required: true
+      selector:
+        entity:
+          domain: media_player
+    video:
+      name: Video
+      description: "The name of a video stored by Limelight (from the Screen tab), or black, or off."
+      required: true
+      example: black
+      selector:
+        text:
+    loop:
+      name: Loop
+      description: Start the video again each time it ends.
+      required: false
+      default: true
+      selector:
+        boolean:

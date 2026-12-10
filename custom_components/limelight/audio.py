@@ -1,4 +1,4 @@
-"""Song files kept on Home Assistant so the speaker can play them.
+"""Song and video files kept on Home Assistant so the speaker and the TV can play them.
 
 The editor uploads a file (login required). The speaker later fetches it from a
 link with no login, because speakers cannot log in; the long random file name is
@@ -18,7 +18,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
-from .const import AUDIO_DIR, AUDIO_URL, FILE_URI_PREFIX
+from .const import ASSET_URI_PREFIX, ASSETS, AUDIO_DIR, AUDIO_URL, FILE_URI_PREFIX, STATIC_URL
 
 MAX_BYTES = 300 * 1024 * 1024
 CHUNK = 256 * 1024
@@ -31,7 +31,13 @@ CONTENT_TYPES = {
     "flac": "audio/flac",
     "ogg": "audio/ogg",
     "opus": "audio/ogg",
+    # videos for the TV (Chromecast plays MP4 with H.264 most reliably)
+    "mp4": "video/mp4",
+    "m4v": "video/mp4",
+    "mov": "video/quicktime",
+    "webm": "video/webm",
 }
+VIDEO_EXTENSIONS = {"mp4", "m4v", "mov", "webm"}
 _KEY = re.compile(r"^[A-Za-z0-9_-]{16,64}\.(" + "|".join(CONTENT_TYPES) + r")$")
 
 
@@ -41,6 +47,12 @@ class AudioError(Exception):
 
 def valid_key(key: str) -> bool:
     return bool(_KEY.match(key or ""))
+
+
+def content_type(key_or_url: str) -> str:
+    """Content type from a file name's extension (video/mp4 if unknown)."""
+    ext = str(key_or_url).rsplit("?", 1)[0].rsplit(".", 1)[-1].lower()
+    return CONTENT_TYPES.get(ext, "video/mp4")
 
 
 def audio_dir(hass: HomeAssistant) -> Path:
@@ -58,14 +70,8 @@ def is_file_uri(uri: str) -> bool:
     return str(uri or "").startswith(FILE_URI_PREFIX)
 
 
-async def async_speaker_url(hass: HomeAssistant, key: str) -> str:
-    """The link a speaker on the home network uses to fetch a stored file."""
-    path = audio_path(hass, key)
-    if path is None or not await hass.async_add_executor_job(path.is_file):
-        raise AudioError(
-            "The song file is not on Home Assistant. "
-            "On the Song tab, switch the speaker to My file again."
-        )
+def _local_base(hass: HomeAssistant) -> str:
+    """Home Assistant's address on the home network, for speakers and TVs."""
     try:
         base = get_url(
             hass,
@@ -80,7 +86,35 @@ async def async_speaker_url(hass: HomeAssistant, key: str) -> str:
             "Home Assistant does not know its address on your home network. "
             "Set the local network address under Settings, System, Network."
         ) from err
-    return f"{base.rstrip('/')}{AUDIO_URL}/{key}"
+    return base.rstrip("/")
+
+
+async def async_speaker_url(hass: HomeAssistant, key: str, missing: str | None = None) -> str:
+    """The link a speaker or TV on the home network uses to fetch a stored file."""
+    path = audio_path(hass, key)
+    if path is None or not await hass.async_add_executor_job(path.is_file):
+        raise AudioError(
+            missing
+            or "The song file is not on Home Assistant. "
+            "On the Song tab, switch the speaker to My file again."
+        )
+    return f"{_local_base(hass)}{AUDIO_URL}/{key}"
+
+
+async def async_video_url(hass: HomeAssistant, uri: str) -> str:
+    """A TV video address: a stored file (limelight-file:) or a built-in one (limelight-asset:)."""
+    if uri.startswith(ASSET_URI_PREFIX):
+        path = ASSETS.get(uri[len(ASSET_URI_PREFIX):])
+        if path is None:
+            raise AudioError("Limelight does not have that built-in video.")
+        return f"{_local_base(hass)}{STATIC_URL}/{path}"
+    if uri.startswith(FILE_URI_PREFIX):
+        return await async_speaker_url(
+            hass,
+            uri[len(FILE_URI_PREFIX):],
+            "That video is not on Home Assistant any more. Add it again on the Screen tab.",
+        )
+    return uri
 
 
 async def async_resolve_uri(hass: HomeAssistant, uri: str) -> str:
@@ -107,7 +141,7 @@ class LimelightAudioUploadView(HomeAssistantView):
         ext = _extension(request.query.get("name", ""))
         if ext is None:
             return self.json_message(
-                "Use an MP3, M4A, AAC, WAV, FLAC or OGG file.", 400
+                "Use an MP3, M4A, AAC, WAV, FLAC or OGG song, or an MP4, MOV or WebM video.", 400
             )
         folder = audio_dir(hass)
         key = f"{secrets.token_urlsafe(24)}.{ext}"

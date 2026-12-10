@@ -13,6 +13,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 
 from .const import (
     DOMAIN,
@@ -20,12 +21,15 @@ from .const import (
     PANEL_URL_PATH,
     SERVICE_NUDGE,
     SERVICE_REVEAL_NOW,
+    SERVICE_SCREEN,
     SERVICE_START,
     SERVICE_STOP,
     STATIC_URL,
     VERSION,
+    ASSET_URI_PREFIX,
+    FILE_URI_PREFIX,
 )
-from .audio import LimelightAudioFileView, LimelightAudioUploadView
+from .audio import AudioError, LimelightAudioFileView, LimelightAudioUploadView, valid_key
 from .engine import Engine, EngineError
 from .keeper import LimelightKeeperView
 from .storage import LimelightStorage
@@ -82,7 +86,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if data:
         await data["engine"].async_shutdown()
         await data["storage"].history.async_flush()
-    for service in (SERVICE_START, SERVICE_STOP, SERVICE_REVEAL_NOW, SERVICE_NUDGE):
+    for service in (SERVICE_START, SERVICE_STOP, SERVICE_REVEAL_NOW, SERVICE_NUDGE, SERVICE_SCREEN):
         hass.services.async_remove(DOMAIN, service)
     flags = hass.data.get(FLAGS_KEY, {})
     if flags.get("panel"):
@@ -116,6 +120,25 @@ def _async_register_services(hass: HomeAssistant) -> None:
     async def handle_nudge(call: ServiceCall) -> None:
         _engine(hass).nudge(call.data["delta_ms"])
 
+    async def handle_screen(call: ServiceCall) -> None:
+        """Show a video on the TV (looped unless loop is false), black, or close the cast player."""
+        tv = _engine(hass).tv
+        video = call.data["video"]
+        for player in call.data["entity_id"]:
+            if video == "off":
+                await tv.async_off(player)
+                continue
+            if video == "black":
+                uri = ASSET_URI_PREFIX + "black"
+            elif valid_key(video):
+                uri = FILE_URI_PREFIX + video
+            else:
+                raise HomeAssistantError("Limelight does not have that video.")
+            try:
+                await tv.async_play(player, uri, call.data["loop"])
+            except AudioError as err:
+                raise HomeAssistantError(str(err)) from err
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_START,
@@ -135,6 +158,18 @@ def _async_register_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_REVEAL_NOW, handle_reveal_now, schema=vol.Schema({})
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SCREEN,
+        handle_screen,
+        schema=vol.Schema(
+            {
+                vol.Required("entity_id"): cv.entity_ids,
+                vol.Required("video"): str,
+                vol.Optional("loop", default=True): bool,
+            }
+        ),
     )
     hass.services.async_register(
         DOMAIN,

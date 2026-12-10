@@ -15,15 +15,24 @@
       "name": "Start show",
       "description": "Starts a saved show on its speaker.",
       "fields": {
-        "show_id": {"name": "Show", "description": "The id of the show to run."},
-        "rehearsal": {"name": "Rehearsal", "description": "Show the rehearsal color instead of the sealed reveal color."}
+        "show_id": {
+          "name": "Show",
+          "description": "The id of the show to run."
+        },
+        "rehearsal": {
+          "name": "Rehearsal",
+          "description": "Show the rehearsal color instead of the sealed reveal color."
+        }
       }
     },
     "stop": {
       "name": "Stop show",
       "description": "Stops the running show and pauses the speaker.",
       "fields": {
-        "house_lights": {"name": "House lights", "description": "Put the lights back the way they were before the show."}
+        "house_lights": {
+          "name": "House lights",
+          "description": "Put the lights back the way they were before the show."
+        }
       }
     },
     "reveal_now": {
@@ -34,7 +43,28 @@
       "name": "Nudge lights",
       "description": "Moves the lights earlier or later against the music.",
       "fields": {
-        "delta_ms": {"name": "Milliseconds", "description": "Positive makes lights fire later, negative earlier."}
+        "delta_ms": {
+          "name": "Milliseconds",
+          "description": "Positive makes lights fire later, negative earlier."
+        }
+      }
+    },
+    "screen": {
+      "name": "TV screen",
+      "description": "Shows a video on a TV (a Chromecast-type player), keeps it looping, makes it black, or closes the cast player.",
+      "fields": {
+        "entity_id": {
+          "name": "TV",
+          "description": "The TV's cast media player."
+        },
+        "video": {
+          "name": "Video",
+          "description": "The name of a video stored by Limelight (from the Screen tab), or black, or off."
+        },
+        "loop": {
+          "name": "Loop",
+          "description": "Start the video again each time it ends."
+        }
       }
     }
   }

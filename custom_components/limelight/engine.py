@@ -14,7 +14,8 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
 from .audio import AudioError, async_resolve_uri
-from .const import SNAPSHOT_SCENE_ENTITY, SNAPSHOT_SCENE_ID
+from .const import ASSET_URI_PREFIX, SNAPSHOT_SCENE_ENTITY, SNAPSHOT_SCENE_ID
+from .screen import TvScreen, async_wait
 from .storage import LimelightStorage
 from .sync import PositionLock, PositionSource, make_source, poll_interval
 
@@ -39,8 +40,11 @@ RESEND_INTERVAL = 2.0
 RESEND_DURATION = 10.0
 STATUS_INTERVAL = 1.0
 NUDGE_LIMIT_MS = 5000
+INTRO_START_TIMEOUT = 20.0  # the TV must start the intro video within this long
+INTRO_GRACE = 15.0  # wait this much past the intro's length for it to end
+INTRO_MAX = 900.0  # if the intro's length is unknown
 
-ACTIVE_STATES = ("starting", "running", "jumping")
+ACTIVE_STATES = ("intro", "starting", "running", "jumping")
 
 SourceFactory = Callable[[HomeAssistant, str], Awaitable[PositionSource]]
 Listener = Callable[[dict[str, Any]], None]
@@ -89,6 +93,7 @@ class Engine:
 
         self._task: asyncio.Task | None = None
         self._bg: set[asyncio.Task] = set()
+        self.tv = TvScreen(hass)
 
         self._seg: dict[str, Any] | None = None
         self._lock = PositionLock()
@@ -122,7 +127,7 @@ class Engine:
         elif seg is not None:
             show_start = float(seg.get("showStart", 0))
             t0 = self._segment_t0()
-            if t0 is None or self._state in ("starting", "jumping"):
+            if t0 is None or self._state in ("intro", "starting", "jumping"):
                 t = show_start + self._local_start
             else:
                 elapsed = self.hass.loop.time() - t0
@@ -403,6 +408,7 @@ class Engine:
         )
         try:
             await self._prepare(compiled)
+            await self._screen_before_show(compiled, start_idx, local)
             segments = compiled["segments"]
             for idx in range(start_idx, len(segments)):
                 first = idx == start_idx
@@ -454,6 +460,46 @@ class Engine:
         state = self.hass.states.get(self._speaker) if self._speaker else None
         if state is not None and state.attributes.get("is_volume_muted"):
             await self._set_mute(False)  # a muted speaker would give a silent show
+
+    # ------------------------------------------------------------------ screen
+
+    async def _screen_before_show(
+        self, compiled: dict[str, Any], start_idx: int, local: float
+    ) -> None:
+        """The TV part of a start: the intro video (from the very beginning only), then dark."""
+        screen = compiled.get("screen") or {}
+        player = screen.get("player")
+        if not player:
+            return
+        if start_idx == 0 and local <= 0 and screen.get("intro"):
+            await self._play_intro(player, screen)
+        if screen.get("dark"):
+            try:
+                await self.tv.async_play(player, ASSET_URI_PREFIX + "black", loop=True)
+            except AudioError as err:
+                _LOGGER.warning("Could not make the TV dark: %s", err)
+
+    async def _play_intro(self, player: str, screen: dict[str, Any]) -> None:
+        """Play the intro video once and wait for it to end. Never fails the show."""
+        self._set_state("intro", "")
+        try:
+            item = await self.tv.async_play(player, screen["intro"], loop=False)
+        except AudioError as err:
+            self._message = str(err)
+            _LOGGER.warning("Intro video skipped: %s", err)
+            return
+        try:
+            if not await async_wait(item.started, INTRO_START_TIMEOUT):
+                self._message = "The TV did not start the intro video, so the show went on without it."
+                await self.tv.async_off(player)
+                return
+            limit = float(screen.get("introSecs") or 0) or INTRO_MAX
+            await async_wait(item.ended, limit + INTRO_GRACE)
+        except asyncio.CancelledError:
+            # stopped during the intro: its sound comes from the TV, so close the video
+            with contextlib.suppress(Exception):
+                await self.tv.async_off(player)
+            raise
 
     async def _apply_gap_look(self, compiled: dict[str, Any], seg: dict[str, Any]) -> None:
         if seg.get("gapLook") != "blackout":
@@ -833,5 +879,6 @@ class Engine:
 
     async def async_shutdown(self) -> None:
         await self._cancel_run()
+        await self.tv.async_shutdown()
         self._listeners.clear()
         self._state = "idle"

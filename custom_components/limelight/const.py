@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "limelight"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 
 STATIC_URL = "/limelight_static"
 PANEL_URL_PATH = "limelight"
@@ -12,6 +12,8 @@ KEEPER_URL = "/api/limelight/keeper"
 AUDIO_URL = "/api/limelight/audio"
 AUDIO_DIR = "limelight_audio"  # folder inside the Home Assistant config folder
 FILE_URI_PREFIX = "limelight-file:"  # compiled song address for a stored file
+ASSET_URI_PREFIX = "limelight-asset:"  # a video that ships with Limelight (black)
+ASSETS = {"black": "media/black.mp4"}  # name -> path under the frontend folder
 
 STORAGE_SHOWS = "limelight.shows"
 STORAGE_SEALED = "limelight.sealed"
@@ -25,3 +27,4 @@ SERVICE_START = "start"
 SERVICE_STOP = "stop"
 SERVICE_REVEAL_NOW = "reveal_now"
 SERVICE_NUDGE = "nudge"
+SERVICE_SCREEN = "screen"

@@ -58,13 +58,14 @@ export const styles = `
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const STATE_WORDS = {
+  intro: 'Intro video playing',
   starting: 'Starting',
   running: 'Playing',
   jumping: 'Jumping to the next song',
   finished: 'Finished',
   error: 'Something went wrong',
 };
-const RUNNING = ['starting', 'running', 'jumping'];
+const RUNNING = ['intro', 'starting', 'running', 'jumping'];
 
 function lockWords(lock) {
   if (!lock || lock.quality === 'none') return 'Finding the music';
@@ -396,7 +397,8 @@ export function mount(root, ctx) {
       stageEl.appendChild(h('div', { class: 'll-remote-over' },
         h('div', { class: 'll-note ll-note--ok', role: 'status' }, icon('check'), 'The show is over. The lights will stay like this until you bring the room back.'),
         h('button', { type: 'button', class: 'll-btn ll-btn--primary', onClick: () => stop(true) }, icon('sun', 20), 'House lights'),
-        h('button', { type: 'button', class: 'll-btn', disabled: starting, onClick: onStart }, icon('play', 20), 'Run it again')));
+        h('button', { type: 'button', class: 'll-btn', disabled: starting, onClick: onStart }, icon('play', 20), 'Run it again'),
+        tvButtons()));
       return;
     }
     if (ph === 'error') {
@@ -411,6 +413,24 @@ export function mount(root, ctx) {
     stageEl.appendChild(h('button', {
       type: 'button', class: 'll-remote-start', disabled: starting || errs.length > 0, onClick: onStart,
     }, icon('play', 44), 'Start the show'));
+    stageEl.appendChild(tvButtons());
+  }
+
+  /** The TV (Screen tab): show the waiting loop, or close the video. Empty if there is no TV. */
+  function tvButtons() {
+    const sc = showNow()?.screen;
+    if (!sc || !sc.player) return null;
+    const run = async (video, ok) => {
+      try {
+        await api.callService('limelight', 'screen', { entity_id: sc.player, video });
+        ctx.toast(ok, 'ok');
+      } catch (e) {
+        ctx.toast((e && e.message) || 'The TV did not take it.', 'error');
+      }
+    };
+    return h('div', { class: 'll-remote-pair' },
+      h('button', { type: 'button', class: 'll-btn', disabled: !sc.waiting, onClick: () => run(sc.waiting, 'The waiting screen is on the TV.') }, icon('image', 20), 'Waiting screen'),
+      h('button', { type: 'button', class: 'll-btn', onClick: () => run('off', 'Closed the video on the TV.') }, icon('close', 20), 'TV video off'));
   }
 
   // -------------------------------------------------------------- wiring

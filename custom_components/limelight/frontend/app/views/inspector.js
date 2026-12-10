@@ -495,7 +495,7 @@ export function createInspector(root, ctx) {
   function markerView(markerId) {
     const show = store.get().show;
     const states = ctx.api?.getStates?.() || {};
-    const groups = pickOptions(states);
+    const groups = pickOptions(states, show);
     const live = () => (store.get().show.markers || []).find((m) => m.id === markerId) || null;
     const editMarker = (label, fn) => store.update((d) => {
       const m = (d.markers || []).find((x) => x.id === markerId);
@@ -524,12 +524,12 @@ export function createInspector(root, ctx) {
     ], m.kind, (v) => editMarker('Change marker', (x) => { x.kind = v; }))));
 
     const tryPick = async (pick) => {
-      const call = pickCall(pick);
+      const call = pickCall(pick, store.get().show);
       if (!call) return;
       const [domain, service] = call.service.split('.');
       try {
         await ctx.api.callService(domain, service, { ...call.data, entity_id: call.entity_ids });
-        ctx.toast(`Ran ${pickLabel(pick, states)}.`, 'ok');
+        ctx.toast(`Ran ${pickLabel(pick, states, store.get().show)}.`, 'ok');
       } catch (e) {
         ctx.toast((e && e.message) || 'Home Assistant could not run that.', 'error');
       }
@@ -545,18 +545,18 @@ export function createInspector(root, ctx) {
       }
       const current = pickValue(m[key]);
       if (current && !groups.some((g) => g.options.some((o) => o.value === current))) {
-        select.appendChild(h('option', { value: current }, `${pickLabel(m[key], states)} (not found)`));
+        select.appendChild(h('option', { value: current }, `${pickLabel(m[key], states, show)} (not found)`));
       }
       select.value = current;
       const tryBtn = h('button', {
         type: 'button', class: 'll-btn', title: 'Run it on your devices now',
-        disabled: !pickCall(m[key]), onClick: () => tryPick(live()?.[key]),
+        disabled: !pickCall(m[key], show), onClick: () => tryPick(live()?.[key]),
       }, icon('play', 16), 'Try it now');
       syncs.push(() => {
         const x = live();
         if (!x) return;
         if (!isFocused(select)) select.value = pickValue(x[key]);
-        tryBtn.disabled = !pickCall(x[key]);
+        tryBtn.disabled = !pickCall(x[key], store.get().show);
       });
       return h('div', { class: 'll-insp-pick' }, field(label, select), tryBtn);
     };
@@ -574,6 +574,9 @@ export function createInspector(root, ctx) {
       if (!groups.length) {
         body.appendChild(h('p', { class: 'll-hint' }, 'No scenes, scripts, automations or light effects found in Home Assistant.'));
       }
+    }
+    if (!show.screen?.player) {
+      body.appendChild(h('p', { class: 'll-hint' }, 'To play videos on the TV from here, pick your TV on the Screen tab.'));
     }
 
     const atIn = h('input', { type: 'text', class: 'll-input', inputMode: 'decimal', autocomplete: 'off', dataset: { k: 'mk-at' } });

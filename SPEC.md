@@ -1,4 +1,4 @@
-# Limelight 0.5.0 technical contracts
+# Limelight 0.6.0 technical contracts
 
 Read `PLAN.md` first for what Limelight is. This file is the contract every module codes against. If your brief and this file disagree, this file wins; if this file is silent, make the simplest choice and note it in your final report.
 
@@ -9,9 +9,10 @@ limelight-ha/
   PLAN.md  SPEC.md  README.md  hacs.json
   custom_components/limelight/
     __init__.py  manifest.json  const.py  config_flow.py
-    storage.py  history.py  websocket_api.py  engine.py  sync.py  keeper.py  audio.py
+    storage.py  history.py  websocket_api.py  engine.py  sync.py  keeper.py  audio.py  screen.py
     services.yaml  strings.json  translations/en.json
     frontend/                      served at /limelight_static/
+      media/black.mp4              built-in 10 minute black video (the dark TV during a show)
       package.json                 {"type":"module","private":true}
       limelight-panel.js           custom element <limelight-panel>, the HA panel entry
       index.html                   demo harness: mounts the app with the mock adapter
@@ -68,6 +69,7 @@ Show {
   reveal: { a:{name,color}, b:{name,color}, rehearsalColor }
   stage: { photo: string|null } JPEG data URL, at most 1280 px wide
   fixtures: Fixture[]  groups: Group[]  segments: Segment[]  tracks: Track[]  markers: Marker[]  looks: Look[]
+  screen: { player: entity|null, videos: [{key, label, duration}], waiting: key|null, intro: key|null, dark: boolean }   see 3.4
 }
 Fixture { id, name, kind:'rgb'|'white'|'switch'|'pair', entity, entityA, entityB,
           speed:'fast'|'steady'|'slow', leadMs, pin:{x,y}|null }     pin is 0..1 of the stage box
@@ -80,6 +82,7 @@ Clip    { id, start, dur, effect, color, color2, brightness, brightness2, every,
 Look    { id, name, effect, color, color2, brightness, brightness2, every, spread?, fadeOut? }
 Marker  { id, t, kind:'run'|'reveal', name, run: Pick|null, a: Pick|null, b: Pick|null, rehearsal: Pick|null }
 Pick    { entity, effect? }   a scene, script or automation; or a light plus one of its effects
+        | { video }           a TV video: a key from screen.videos, 'black', or 'off' (close the cast player)
 ```
 
 - A segment plays track time `[in, out)` of its song. Show time is the segments laid end to end with no gaps. `sections[].t`, `beatOffset` and `peaks` are in track time and cover the whole song. `peaks[i]` is the loudness (0..1) of the slice starting at `i / peaksPerSec` seconds.
@@ -116,6 +119,14 @@ A fixture can be covered by its own track and by group tracks. At any time the a
 - A marker runs once. Starting the show later skips markers before the start point. A reveal marker is not re-sent (a re-run would restart the user's pattern), and "Reveal now" runs it too.
 - Warnings (`markers.markerWarnings`): a marker with nothing to run; a reveal marker missing a pick for either answer; a pick Home Assistant does not have (error); a marker after the end of the show; a light the marker changes (the light of an effect pick, or a scene's members from its `entity_id` attribute) that still has clips at or after the marker; for reveal markers, such a light that also has a color reveal clip.
 - Home Assistant itself records each call in its logbook, and logs a warning naming a scene that does not exist. So the reveal's pick appears there only once it has run, as long as its entity exists.
+
+### 3.4 The TV (`show.screen`)
+
+- `player` is the TV's Chromecast-type media player (an LG TV's built-in cast works; an Apple TV refuses videos from Home Assistant). `videos` are files stored on Home Assistant like song files (5.7), with the label and length the browser read. `newScreen()` gives `{player: null, videos: [], waiting: null, intro: null, dark: true}`; `migrate` fills it in.
+- Waiting: `waiting` loops on the TV when asked (Screen tab, or the Remote page's Waiting screen button).
+- Intro: on a start from the very beginning, `intro` plays once on the TV (its sound goes through the TV's speaker), and the song starts when it ends. A start from later in the show skips it.
+- Dark: with `dark`, the built-in black video loops on the TV from the start of the show (after the intro).
+- Reveal: a marker (usually a Reveal marker) with TV picks plays the answer video; the TV keeps looping it until something else is played or it is closed.
 
 ## 4. Core module APIs
 
@@ -187,6 +198,7 @@ Compiled {
   speaker, volume, musicOffsetMs,
   reveal: { a:{color}, b:{color}, rehearsalColor },
   lights: string[]                 every entity id the show drives
+  screen: { player, intro: 'limelight-file:<key>'|null, introSecs: number|null, dark: boolean } | null   (null without a TV)
   segments: [ { id, uri, in, out, showStart, dur, gapLook, cues: Cue[] } ],
   health: {
     perSecond: number[]            commands per show second (index = floor(show time))
@@ -228,12 +240,13 @@ Rules:
 ### core/markers.js
 
 ```js
-pickCall(pick) -> {service, entity_ids, data} | null
+pickCall(pick, show?) -> {service, entity_ids, data} | null   // a TV pick: limelight.screen on show.screen.player with {video}
 pickValue(pick) -> string        parsePickValue(value) -> Pick|null      // '<entity>' or '<entity>|<effect>'
-pickLabel(pick, states) -> string
-pickOptions(states) -> [{label, options:[{value, label}]}]            // Scenes, Scripts, Automations, Light effects
+pickLabel(pick, states, show?) -> string
+pickOptions(states, show?) -> [{label, options:[{value, label}]}]     // On the TV (with a show), Scenes, Scripts, Automations, Light effects
+videoLabel(video, show) -> string     TV_BUILTINS = {black, off}
 lightEffects(entityState) -> string[]                                 // effect_list without "off"
-markerName(marker, states) -> string
+markerName(marker, states, show?) -> string
 pickTouches(pick, states) -> entityId[]
 markerWarnings(show, states|null) -> [{level, fixtureId:null, markerId, t, message}]
 ```
@@ -321,7 +334,7 @@ No command ever returns the sealed choice.
 
 ```
 Status {
-  state: 'idle'|'starting'|'running'|'jumping'|'finished'|'error'
+  state: 'idle'|'intro'|'starting'|'running'|'jumping'|'finished'|'error'   intro: the intro video is playing on the TV
   show_id: string|null, rehearsal: boolean
   segment_index: number
   t: number            show seconds at the moment `ts`
@@ -336,12 +349,13 @@ The engine pushes a `Status` on every state change and once a second while runni
 
 ### 5.3 Services
 
-`limelight.start` (`show_id`, `rehearsal` default false), `limelight.stop` (`house_lights` default true), `limelight.reveal_now`, `limelight.nudge` (`delta_ms`).
+`limelight.start` (`show_id`, `rehearsal` default false), `limelight.stop` (`house_lights` default true), `limelight.reveal_now`, `limelight.nudge` (`delta_ms`), `limelight.screen` (`entity_id`: the TV's media players, `video`: a stored video key, `black` or `off`, `loop` default true). `limelight.screen` plays through the engine's TV controller (`screen.py`): `media_player.play_media` with the video's local address and its content type; `off` is `media_player.turn_off`. A looped video is played again each time the player goes from playing to idle (not if it keeps ending within 3 s, 3 times running); a player that goes off or unavailable has been taken over and is left alone.
 
 ### 5.4 Engine behaviour
 
 Start:
 
+0. TV (with `compiled.screen`): after step 3, on a start from the very beginning with an `intro`, state `intro`: play it once on the TV, wait up to 20 s for it to start (else say so in `message`, close it and go on), then until it ends (or `introSecs` + 15 s). Stopping during the intro closes it on the TV. Then, with `dark`, loop the built-in black video. Then the songs.
 1. Load `compiled` for the show. Refuse if missing.
 2. Snapshot `compiled.lights` with `scene.create` (`scene_id: limelight_before_show`, `snapshot_entities`).
 3. If `volume` is set, `media_player.volume_set`.
@@ -391,7 +405,7 @@ Getting the SoCo object is best effort and must never raise: try the media_playe
 
 ### 5.7 Song files (`audio.py`)
 
-Song files live in `<config>/limelight_audio/`, named `<secrets.token_urlsafe(24)>.<ext>` with ext one of mp3, m4a, aac, wav, flac, ogg, opus. The random name is the only key.
+Song and video files live in `<config>/limelight_audio/`, named `<secrets.token_urlsafe(24)>.<ext>` with ext one of mp3, m4a, aac, wav, flac, ogg, opus (songs) or mp4, m4v, mov, webm (videos). The random name is the only key. `async_video_url` turns `limelight-file:<key>` or `limelight-asset:black` (the built-in `frontend/media/black.mp4`) into a local address a TV can fetch.
 
 - `POST /api/limelight/audio?name=<original file name>[&replace=<old key>]`, login required, raw file bytes as the body (streamed, 300 MB limit). Returns `{key, size}`. A file type outside the list is 400. `replace` deletes that earlier file after the new one is stored.
 - `GET` or `HEAD /api/limelight/audio/{key}`, no login because speakers cannot log in. Serves the file with its audio content type and answers byte-range requests (speakers use them to seek). A key that does not match the name pattern, or has no file, is 404.
@@ -574,6 +588,10 @@ The right end of the top bar shows the version of the editor files the page load
 It turns amber and says "restart Home Assistant" when the newest known `ENGINE_VERSION` is above the version Home Assistant started with, and "refresh page" when the installed files, or Home Assistant, are newer than the page. Otherwise it stays grey, so an editor-only update needs no restart. The tooltip says it in full.
 
 `tests/test_version.py` checks that `const.py`, `manifest.json` and `app/version.js` agree, and fails when engine files change without `ENGINE_VERSION` (and `tests/fixtures/engine_fingerprint.json`) moving to the new version.
+
+### 6.9 Screen tab (`views/screen.js`) and the Remote's TV buttons
+
+Screen tab (after Stage): pick the TV from the media players (not the show's speaker), with test buttons for black and closing; add videos (uploaded with `api.uploadAudio`, length read by a `<video>` element), each with Play on the TV and Remove (clearing it from waiting or intro); choose the waiting video (with Show it now), the intro video and Dark or Leave it during the show; and how to set up the reveal with a marker. All TV buttons call `api.callService('limelight', 'screen', {entity_id, video})`. The Remote page shows Waiting screen and TV video off buttons before and after a show when the show has a TV.
 
 ### 6.6 Look and feel
 

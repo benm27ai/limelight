@@ -81,6 +81,7 @@ function fakeEntities() {
       entity_id: id, state: 'unknown', attributes: { friendly_name: sc.name, entity_id: Object.keys(sc.lights) },
     })),
     { entity_id: 'script.confetti_cannon', state: 'off', attributes: { friendly_name: 'Confetti cannon' } },
+    { entity_id: 'media_player.living_room_tv', state: 'off', attributes: { friendly_name: 'Living Room TV (cast)' } },
     { entity_id: 'automation.party_mode', state: 'on', attributes: { friendly_name: 'Party mode' } },
     {
       entity_id: 'media_player.living_room', state: 'idle',
@@ -203,6 +204,15 @@ export function createMockApi() {
       }
       return;
     }
+    if (domain === 'limelight' && service === 'screen') {
+      // the pretend TV just shows what it was asked to
+      for (const id of ids) {
+        if (!states[id]) continue;
+        if (data.video === 'off') setEntity(id, { state: 'off', attributes: { media_title: null } });
+        else setEntity(id, { state: 'playing', attributes: { media_title: data.video === 'black' ? 'Black screen' : `Video ${data.video}` } });
+      }
+      return;
+    }
     if (domain === 'scene' && service === 'turn_on') {
       for (const id of ids) {
         const sc = FAKE_SCENES[id];
@@ -322,6 +332,18 @@ export function createMockApi() {
   function tick() {
     if (!run) return;
     const nowMs = performance.now();
+    if (run.introUntil) {
+      // the intro video plays first (a few seconds in the demo); the show clock waits
+      if (nowMs < run.introUntil) {
+        if (nowMs - run.lastEmit >= 250) { run.lastEmit = nowMs; emitStatus(); }
+        return;
+      }
+      run.introUntil = 0;
+      run.startedAt = nowMs;
+      status = { ...status, state: 'starting' };
+      const sc = run.compiled.screen;
+      if (sc && sc.dark) applyService('limelight', 'screen', { entity_id: sc.player, video: 'black' });
+    }
     const offsetS = ((run.show.musicOffsetMs || 0) + status.nudge_ms) / 1000;
     const t = run.fromT + (nowMs - run.startedAt) / 1000;
     run.t = t;
@@ -472,6 +494,14 @@ export function createMockApi() {
         lock: { quality: 'none', width_ms: 0 }, nudge_ms: 0,
         message: rehearsal ? 'Rehearsal: the reveal shows the rehearsal color.' : (sealedChoice(showId) ? '' : 'Nothing is sealed yet, so the reveal will use the rehearsal color.'),
       };
+      const sc = compiled.screen;
+      if (sc && sc.player && sc.intro && start === 0) {
+        run.introUntil = performance.now() + Math.min(Number(sc.introSecs) || 4, 6) * 1000;
+        status = { ...status, state: 'intro' };
+        applyService('limelight', 'screen', { entity_id: sc.player, video: sc.intro.replace(/^limelight-file:/, ''), loop: false });
+      } else if (sc && sc.player && sc.dark) {
+        applyService('limelight', 'screen', { entity_id: sc.player, video: 'black' });
+      }
       emitStatus();
       clearInterval(tickTimer);
       tickTimer = setInterval(tick, 50);

@@ -18,6 +18,7 @@ const VIEWS = [
   { id: 'shows', label: 'Shows', load: () => import('./views/shows.js') },
   { id: 'song', label: 'Song', load: () => import('./views/song.js') },
   { id: 'lights', label: 'Stage', load: () => import('./views/lights.js') },
+  { id: 'screen', label: 'Screen', load: () => import('./views/screen.js') },
   { id: 'roughcut', label: 'Rough cut', load: () => import('./views/roughcut.js') },
   { id: 'studio', label: 'Edit', load: () => import('./views/studio.js') },
   { id: 'finale', label: 'Finale', load: () => import('./views/finale.js') },

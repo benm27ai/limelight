@@ -157,7 +157,7 @@ export function mount(root, ctx) {
   }
   function engineBusy() {
     const e = store.get().engine;
-    return ['starting', 'running', 'jumping'].includes(e.state);
+    return ['intro', 'starting', 'running', 'jumping'].includes(e.state);
   }
 
   function renderProblems() {

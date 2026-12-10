@@ -2,7 +2,7 @@
 // See SPEC.md section 4 (core/compile.js).
 
 import {
-  SPEEDS, entitiesOf, segmentDur, segmentStarts, segmentUri, showDuration, showEntities,
+  SPEEDS, FILE_URI_PREFIX, entitiesOf, segmentDur, segmentStarts, segmentUri, showDuration, showEntities,
 } from './model.js';
 import { hexToRgb, pairChannels } from './color.js';
 import { commands, degraded, fadeOutSeconds } from './effects.js';
@@ -75,6 +75,19 @@ function itemsFromCommand(f, c, show) {
 
 function pushUnique(arr, v) {
   if (!arr.includes(v)) arr.push(v);
+}
+
+/** What the engine needs about the TV: its player, the intro video and its length, and dark. */
+function compileScreen(show) {
+  const sc = show.screen;
+  if (!sc || !sc.player) return null;
+  const intro = sc.intro ? (sc.videos || []).find((v) => v.key === sc.intro) : null;
+  return {
+    player: sc.player,
+    intro: intro ? FILE_URI_PREFIX + intro.key : null,
+    introSecs: intro && Number.isFinite(intro.duration) ? Math.round(intro.duration * 10) / 10 : null,
+    dark: !!sc.dark,
+  };
 }
 
 /** Build the compiled cue list for a show. Never throws on a valid show. */
@@ -180,15 +193,15 @@ export function compile(show) {
     if (si < 0) continue;
     const t = round3(Math.min(Math.max(m.t - segs[si].showStart, 0), segs[si].dur));
     if (m.kind === 'reveal') {
-      const a = pickCall(m.a);
-      const b = pickCall(m.b);
-      const rehearsal = pickCall(m.rehearsal);
+      const a = pickCall(m.a, show);
+      const b = pickCall(m.b, show);
+      const rehearsal = pickCall(m.rehearsal, show);
       if (!a && !b && !rehearsal) continue;
       markerCues[si].push({
         t, service: '', entity_ids: [], data: {}, marker: true, reveal: { kind: 'pick', a, b, rehearsal },
       });
     } else {
-      const call = pickCall(m.run);
+      const call = pickCall(m.run, show);
       if (call) markerCues[si].push({ t, ...call, marker: true });
     }
   }
@@ -274,6 +287,7 @@ export function compile(show) {
       rehearsalColor: show.reveal.rehearsalColor,
     },
     lights: showEntities(show),
+    screen: compileScreen(show),
     segments: segs,
     health: { perSecond, peak, peakAt, warnings },
   };
