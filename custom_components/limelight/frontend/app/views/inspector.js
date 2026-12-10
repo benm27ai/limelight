@@ -3,7 +3,7 @@
 
 import { h, icon, clear, field, segmented, colorPicker, slider } from '../ui.js';
 import {
-  EFFECTS, findClip, showDuration, targetName, targetFixtureIds, fixtureById, locate, uid,
+  EFFECTS, findClip, showDuration, targetName, targetFixtureIds, fixtureById, locate, uid, RAINBOW_EVERY,
 } from '../../core/model.js';
 import { fmtTime, parseTime, barBeatAt, beatDur } from '../../core/time.js';
 import { degraded } from '../../core/effects.js';
@@ -63,12 +63,32 @@ export const styles = `
 const CAPS = {
   hold: { c1: 'Color', b: [['brightness', 'Brightness']] },
   fade: { c1: 'From', c2: 'To', b: [['brightness', 'From'], ['brightness2', 'To']] },
-  pulse: { c1: 'Color', b: [['brightness', 'Peak'], ['brightness2', 'Rest']], every: true },
-  twinkle: { c1: 'Color', b: [['brightness', 'Peak'], ['brightness2', 'Rest']], every: true },
-  chase: { c1: 'From', c2: 'To', b: [['brightness', 'Lit'], ['brightness2', 'Others']], every: true },
+  pulse: { c1: 'Color', b: [['brightness', 'Peak'], ['brightness2', 'Rest']], every: 'beats' },
+  twinkle: { c1: 'Color', b: [['brightness', 'Peak'], ['brightness2', 'Rest']], every: 'beats' },
+  chase: { c1: 'From', c2: 'To', b: [['brightness', 'Lit'], ['brightness2', 'Others']], every: 'beats' },
+  rainbow: { c1: 'Start color', b: [['brightness', 'Brightness']], every: 'rainbow', noReveal: true, spread: true },
   blackout: { b: [] },
   reveal: { b: [['brightness', 'Brightness']], sealed: true },
 };
+
+// Fade-out lengths in beats (bars of 4 beats). 0 = at once.
+const FADE_OPTIONS = [
+  { value: 0, end: 'Off at once', dark: 'At once' },
+  { value: 1, end: 'Fade out over 1 beat', dark: 'Over 1 beat' },
+  { value: 2, end: 'Fade out over 2 beats', dark: 'Over 2 beats' },
+  { value: 4, end: 'Fade out over 1 bar', dark: 'Over 1 bar' },
+  { value: 8, end: 'Fade out over 2 bars', dark: 'Over 2 bars' },
+  { value: 16, end: 'Fade out over 4 bars', dark: 'Over 4 bars' },
+];
+
+// Rainbow: beats for one trip round the color wheel (bars of 4 beats).
+const RAINBOW_OPTIONS = [
+  { value: 4, label: 'Every bar' },
+  { value: 8, label: 'Every 2 bars' },
+  { value: 16, label: 'Every 4 bars' },
+  { value: 32, label: 'Every 8 bars' },
+  { value: 64, label: 'Every 16 bars' },
+];
 
 const EVERY_OPTIONS = [
   { value: 0.5, label: 'Twice a beat' },
@@ -85,10 +105,12 @@ function capsFor(effects) {
   const uniq = [...new Set(effects)];
   if (uniq.length === 1) return CAPS[uniq[0]] || CAPS.hold;
   const all = (fn) => uniq.every((e) => fn(CAPS[e] || {}));
+  const everyKinds = new Set(uniq.map((e) => (CAPS[e] || {}).every || null));
   return {
     c1: all((c) => c.c1) ? 'Color' : null,
     b: all((c) => c.b && c.b.length) ? [['brightness', 'Brightness']] : [],
-    every: all((c) => c.every),
+    every: everyKinds.size === 1 ? [...everyKinds][0] : null,
+    noReveal: uniq.some((e) => (CAPS[e] || {}).noReveal),
   };
 }
 
@@ -319,7 +341,12 @@ export function createInspector(root, ctx) {
 
     // effect
     const seg = segmented(EFFECTS.map((e) => ({ value: e.id, label: e.name })), uniform || undefined,
-      (v) => editClips(ids, 'Change effect', (c) => { c.effect = v; }));
+      (v) => editClips(ids, 'Change effect', (c) => {
+        c.effect = v;
+        // the rainbow goes round over bars; the other rhythms are a beat or so
+        if (v === 'rainbow' && !(c.every >= 4)) c.every = RAINBOW_EVERY;
+        else if (v !== 'rainbow' && c.every > 4) c.every = 1;
+      }));
     seg.dataset.k = 'effect';
     body.appendChild(field('Effect', seg));
     syncs.push(() => { const e = new Set(ids.map((id) => findClip(store.get().show, id)?.clip.effect)); seg.setValue(e.size === 1 ? [...e][0] : undefined); });
@@ -334,7 +361,7 @@ export function createInspector(root, ctx) {
       const picker = colorPicker(first()[prop], show.palette, (c) => {
         live.input(apply(c));
         if (viaClick) live.end();
-      }, { allowReveal: true });
+      }, { allowReveal: !caps.noReveal });
       picker.addEventListener('click', () => { viaClick = true; setTimeout(() => { viaClick = false; }, 0); }, true);
       picker.addEventListener('change', () => live.end());
       picker.dataset.k = `color-${prop}`;
@@ -380,13 +407,48 @@ export function createInspector(root, ctx) {
 
     // rhythm
     if (caps.every) {
+      const rainbow = caps.every === 'rainbow';
+      const options = (rainbow ? RAINBOW_OPTIONS : EVERY_OPTIONS).slice();
+      const cur = Number(first().every);
+      if (!options.some((o) => o.value === cur)) options.push({ value: cur, label: `Every ${cur} beats` });
       const sel2 = h('select', {
         class: 'll-select', dataset: { k: 'every' },
-        onChange: (e) => { const v = Number(e.target.value); editClips(ids, 'Change rhythm', (c) => { c.every = v; }); },
-      }, EVERY_OPTIONS.map((o) => h('option', { value: String(o.value) }, o.label)));
-      sel2.value = String(first().every);
-      body.appendChild(field('Rhythm', sel2));
+        onChange: (e) => { const v = Number(e.target.value); editClips(ids, rainbow ? 'Change rainbow speed' : 'Change rhythm', (c) => { c.every = v; }); },
+      }, options.map((o) => h('option', { value: String(o.value) }, o.label)));
+      sel2.value = String(cur);
+      body.appendChild(field(rainbow ? 'Once round the rainbow' : 'Rhythm', sel2));
       syncs.push(() => { if (!isFocused(sel2)) sel2.value = String(first().every); });
+    }
+
+    // rainbow on a group: one color for all, or spread round the wheel
+    if (caps.spread && uniform === 'rainbow' && sel.every((x) => x.track.target.type === 'group')) {
+      const spreadSeg = segmented([
+        { value: false, label: 'All the same' },
+        { value: true, label: 'Spread out' },
+      ], !!first().spread, (v) => editClips(ids, 'Change rainbow spread', (c) => { c.spread = v; }));
+      spreadSeg.dataset.k = 'spread';
+      body.appendChild(field('Colors across the group', spreadSeg));
+      syncs.push(() => spreadSeg.setValue(!!first().spread));
+    }
+    if (uniform === 'rainbow') {
+      body.appendChild(h('p', { class: 'll-hint' }, 'Each light glides from color to color on its own between steps, so it stays smooth.'));
+    }
+
+    // fade out: Blackout fades to dark; anything else fades out when it ends
+    const allBlackout = effects.every((e) => e === 'blackout');
+    const noBlackout = effects.every((e) => e !== 'blackout');
+    if (allBlackout || noBlackout) {
+      const curFade = Number(first().fadeOut) || 0;
+      const fadeOpts = FADE_OPTIONS.slice();
+      if (!fadeOpts.some((o) => o.value === curFade)) fadeOpts.push({ value: curFade, end: `Fade out over ${curFade} beats`, dark: `Over ${curFade} beats` });
+      const fadeSel = h('select', {
+        class: 'll-select', dataset: { k: 'fadeOut' },
+        onChange: (e) => { const v = Number(e.target.value); editClips(ids, allBlackout ? 'Change fade to dark' : 'Change fade out', (c) => { c.fadeOut = v; }); },
+      }, fadeOpts.map((o) => h('option', { value: String(o.value) }, allBlackout ? o.dark : o.end)));
+      fadeSel.value = String(curFade);
+      body.appendChild(field(allBlackout ? 'Go dark' : 'When it ends', fadeSel,
+        allBlackout ? 'Fades from whatever the light was showing.' : 'Only when nothing comes next on this light.'));
+      syncs.push(() => { if (!isFocused(fadeSel)) fadeSel.value = String(Number(first().fadeOut) || 0); });
     }
 
     // timing, warnings (single only)
@@ -642,6 +704,9 @@ export function createInspector(root, ctx) {
           });
         } catch { msg = null; }
         if (msg) seen.add(msg);
+        if (f.clip.effect === 'rainbow' && (fx.kind === 'white' || fx.kind === 'switch')) {
+          seen.add(`${fx.name} cannot show colors, so the rainbow will just stay on.`);
+        }
       });
       if (seen.size) {
         box.appendChild(h('div', { class: 'll-note ll-note--warn' }, icon('alert', 16),
@@ -665,7 +730,7 @@ export function createInspector(root, ctx) {
     store.update((d) => {
       d.looks.push({
         id: uid('lk'), name: nm, effect: c.effect, color: c.color, color2: c.color2,
-        brightness: c.brightness, brightness2: c.brightness2, every: c.every,
+        brightness: c.brightness, brightness2: c.brightness2, every: c.every, spread: !!c.spread, fadeOut: Number(c.fadeOut) || 0,
       });
     }, { label: 'Save look' });
     looking = null;

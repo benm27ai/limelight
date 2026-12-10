@@ -5,7 +5,7 @@ import {
   SPEEDS, entitiesOf, segmentDur, segmentStarts, segmentUri, showDuration, showEntities,
 } from './model.js';
 import { hexToRgb, pairChannels } from './color.js';
-import { commands, degraded } from './effects.js';
+import { commands, degraded, fadeOutSeconds } from './effects.js';
 import { resolveTimeline } from './render.js';
 import { pickCall } from './markers.js';
 
@@ -142,6 +142,9 @@ export function compile(show) {
         warned.add(warnKey);
         const msg = degraded(iv.clip, ctx);
         if (msg) warnings.push({ level: 'warn', fixtureId: f.id, t: Math.max(iv.t0, iv.clip.start), message: `${f.name}: ${msg}` });
+        if (iv.clip.effect === 'rainbow' && (f.kind === 'white' || f.kind === 'switch')) {
+          warnings.push({ level: 'warn', fixtureId: f.id, t: Math.max(iv.t0, iv.clip.start), message: `${f.name} cannot show colors, so the rainbow will just stay on.` });
+        }
       }
       segs.forEach((seg, si) => {
         if (!(seg.dur > 0)) return;
@@ -159,7 +162,9 @@ export function compile(show) {
         let si = segIndexAt(iv.t1);
         if (si < 0) si = segs.length - 1;
         if (si >= 0) {
-          const off = { t: iv.t1, on: false, color: '#000000', brightness: 0, transition: 0.3, reveal: false };
+          // the clip's own fade-out, or a quick 0.3 s
+          const fade = iv.clip.effect === 'blackout' ? 0 : fadeOutSeconds(iv.clip, show, iv.t1 - 1e-6);
+          const off = { t: iv.t1, on: false, color: '#000000', brightness: 0, transition: round2(fade || 0.3), reveal: false };
           emit(si, iv.t1, itemsFromCommand(f, off, show));
         }
       }

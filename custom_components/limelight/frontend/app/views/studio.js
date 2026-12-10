@@ -132,6 +132,8 @@ function applyLookToClip(clip, look) {
   clip.brightness = look.brightness;
   clip.brightness2 = look.brightness2;
   clip.every = look.every;
+  clip.spread = !!look.spread;
+  clip.fadeOut = Number(look.fadeOut) || 0;
 }
 
 let lastFittedId = null;

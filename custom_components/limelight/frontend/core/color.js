@@ -31,6 +31,28 @@ export function scaleHex(hex, k) {
   return rgbToHex(hexToRgb(hex).map((v) => v * kk));
 }
 
+/** Fully saturated, full value color at hue h (degrees, any number). */
+export function hueHex(h) {
+  const hh = (((Number.isFinite(h) ? h : 0) % 360) + 360) % 360;
+  const x = 1 - Math.abs(((hh / 60) % 2) - 1);
+  const [r, g, b] = hh < 60 ? [1, x, 0] : hh < 120 ? [x, 1, 0] : hh < 180 ? [0, 1, x]
+    : hh < 240 ? [0, x, 1] : hh < 300 ? [x, 0, 1] : [1, 0, x];
+  return rgbToHex([r * 255, g * 255, b * 255]);
+}
+
+/** Hue of a hex color in degrees (0 for greys and anything unreadable). */
+export function hexHue(hex) {
+  const [r, g, b] = hexToRgb(hex).map((v) => v / 255);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d < 1e-9) return 0;
+  let h;
+  if (max === r) h = ((g - b) / d) % 6;
+  else if (max === g) h = (b - r) / d + 2;
+  else h = (r - g) / d + 4;
+  return ((h * 60) + 360) % 360;
+}
+
 /** '$reveal' becomes revealColor (or the show's rehearsal color); anything else is normalised. */
 export function resolveColor(color, show, revealColor) {
   if (color === '$reveal') {

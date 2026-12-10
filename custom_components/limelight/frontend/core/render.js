@@ -2,7 +2,7 @@
 // See SPEC.md sections 3.2 and 4.
 
 import { targetFixtureIds, trackSpecificity } from './model.js';
-import { sample } from './effects.js';
+import { sample, fadeOutSeconds } from './effects.js';
 
 /** Every (track, clip, fixture) pairing as candidates grouped by fixture id. */
 function candidatesByFixture(show) {
@@ -49,24 +49,51 @@ export function activeClipsAt(show, t) {
   return out;
 }
 
-/** State of every fixture at show time t. opts = { revealColor? } */
+const OFF = { on: false, color: '#000000', brightness: 0 };
+const EDGE = 1e-6;
+
+function dimBy(st, k) {
+  const b = st.brightness * Math.min(1, Math.max(0, k));
+  return { on: st.on && b > 0.001, color: st.color, brightness: st.on ? b : 0 };
+}
+
+/** State of every fixture at show time t, fade-outs included. opts = { revealColor? } */
 export function stateAt(show, t, opts = {}) {
-  const active = activeClipsAt(show, t);
+  const byFixture = candidatesByFixture(show);
   const out = new Map();
   for (const f of show.fixtures) {
-    const a = active.get(f.id);
-    if (!a) {
-      out.set(f.id, { on: false, color: '#000000', brightness: 0 });
+    const list = byFixture.get(f.id) || [];
+    const ctxFor = (w) => ({
+      show, fixtureId: f.id, fixtureIndex: w.fixtureIndex, fixtureCount: w.fixtureCount, speed: f.speed, revealColor: opts.revealColor,
+    });
+    const stateOf = (w, at) => sample(w.clip, at, ctxFor(w));
+    const a = pick(list, t);
+    if (a && a.clip.effect === 'blackout') {
+      // fading to dark: from whatever the light showed just before
+      const secs = fadeOutSeconds(a.clip, show, a.clip.start);
+      const prev = secs > 0 && t - a.clip.start < secs ? pick(list, a.clip.start - EDGE) : null;
+      out.set(f.id, prev ? dimBy(stateOf(prev, a.clip.start - EDGE), 1 - (t - a.clip.start) / secs) : { ...OFF });
       continue;
     }
-    out.set(f.id, sample(a.clip, t, {
-      show,
-      fixtureId: f.id,
-      fixtureIndex: a.fixtureIndex,
-      fixtureCount: a.fixtureCount,
-      speed: f.speed,
-      revealColor: opts.revealColor,
-    }));
+    if (a) {
+      out.set(f.id, stateOf(a, t));
+      continue;
+    }
+    // nothing playing: maybe the clip that just ended is still fading out
+    let tail = null;
+    for (const c of list) {
+      const end = c.clip.start + c.clip.dur;
+      if (end > t || c.clip.effect === 'blackout' || (tail && end <= tail.end)) continue;
+      tail = { c, end };
+    }
+    if (tail && pick(list, tail.end - EDGE) === tail.c) {
+      const secs = fadeOutSeconds(tail.c.clip, show, tail.end - EDGE);
+      if (secs > 0 && t - tail.end < secs) {
+        out.set(f.id, dimBy(stateOf(tail.c, tail.end - EDGE), 1 - (t - tail.end) / secs));
+        continue;
+      }
+    }
+    out.set(f.id, { ...OFF });
   }
   return out;
 }

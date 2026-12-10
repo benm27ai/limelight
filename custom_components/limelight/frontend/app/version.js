@@ -1,7 +1,7 @@
 // The editor's own version. It must equal VERSION in const.py and "version" in
 // manifest.json; tests/test_version.py checks that.
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 // The last version that changed engine code (the Python files, services.yaml,
 // strings, or manifest.json apart from its version). Only those changes need a

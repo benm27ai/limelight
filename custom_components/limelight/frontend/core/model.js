@@ -11,6 +11,7 @@ export const EFFECTS = [
   { id: 'pulse', name: 'Pulse' },
   { id: 'twinkle', name: 'Twinkle' },
   { id: 'chase', name: 'Chase' },
+  { id: 'rainbow', name: 'Rainbow' },
   { id: 'blackout', name: 'Blackout' },
   { id: 'reveal', name: 'Reveal' },
 ];
@@ -148,9 +149,14 @@ export function newClip(partial = {}) {
     brightness: 0.8,
     brightness2: 0.15,
     every: 1,
+    spread: false, // rainbow on a group: spread the colors across the lights
+    fadeOut: 0, // beats. Blackout: fade to dark over this long. Others: fade out when the clip ends
     ...partial,
   };
 }
+
+/** Beats for one trip around the rainbow, unless the clip says otherwise. */
+export const RAINBOW_EVERY = 16;
 
 /**
  * A Home Assistant marker: a point on the timeline that runs something you made in Home Assistant.
@@ -176,7 +182,8 @@ export function newMarker(partial = {}) {
 export function clipFromLook(look, start, dur) {
   return newClip({
     start, dur, effect: look.effect, color: look.color, color2: look.color2,
-    brightness: look.brightness, brightness2: look.brightness2, every: look.every,
+    brightness: look.brightness, brightness2: look.brightness2, every: look.every, spread: !!look.spread,
+    fadeOut: Number(look.fadeOut) || 0,
   });
 }
 

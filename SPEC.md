@@ -1,4 +1,4 @@
-# Limelight 0.4.0 technical contracts
+# Limelight 0.5.0 technical contracts
 
 Read `PLAN.md` first for what Limelight is. This file is the contract every module codes against. If your brief and this file disagree, this file wins; if this file is silent, make the simplest choice and note it in your final report.
 
@@ -76,8 +76,8 @@ Segment { id, title, artist, uri, playFile, fileKey, fileLabel, trackDuration, i
           beatOffset, beatsPerBar, sections:[{t,name}], peaks:number[], peaksPerSec,
           gapLook:'blackout'|'hold' }
 Track   { id, target:{type:'fixture'|'group', id}, clips: Clip[] }
-Clip    { id, start, dur, effect, color, color2, brightness, brightness2, every, name? }
-Look    { id, name, effect, color, color2, brightness, brightness2, every }
+Clip    { id, start, dur, effect, color, color2, brightness, brightness2, every, spread, fadeOut, name? }   spread: rainbow only; fadeOut: beats, default 0
+Look    { id, name, effect, color, color2, brightness, brightness2, every, spread?, fadeOut? }
 Marker  { id, t, kind:'run'|'reveal', name, run: Pick|null, a: Pick|null, b: Pick|null, rehearsal: Pick|null }
 Pick    { entity, effect? }   a scene, script or automation; or a light plus one of its effects
 ```
@@ -98,7 +98,8 @@ Pick    { entity, effect? }   a scene, script or automation; or a light plus one
 | `pulse` | On each pulse time, jump to (`color`, `brightness`), then decay to `brightness2` over 80% of the pulse interval. Pulse times are the song's beats every `every` beats (see `time.beatTimesInRange`). |
 | `twinkle` | `color`. At each step (every `every` beats) each fixture moves to a new pseudo-random brightness between `brightness2` and `brightness`, taking one step to get there. Fixtures in a group get different values. |
 | `chase` | At each step (every `every` beats) the lit position advances. On a group: fixture `step % n` shows (`color`, `brightness`), the rest show (`color2`, `brightness2`). On a single fixture: it alternates between the two. |
-| `blackout` | Off. |
+| `rainbow` | Once round the color wheel every `every` beats (at the tempo of the song where the clip starts; `model.RAINBOW_EVERY` = 16 is the default), fully saturated, at `brightness`, starting from the hue of `color` (`$reveal` counts as red). With `spread` on a group, fixture i of n starts `360 * i / n` degrees further round. Commands: the color at the clip start at once, then one command per step heading for the color due at the next step, with a transition that long, so the light glides. Steps are at least 0.5 s (and the speed class's minimum) apart, at most 12 per trip; if fewer than 3 fit, the trip is lengthened to 3 steps and `degraded` says so. White lights and plugs just stay on (compile and the inspector warn). |
+| `blackout` | Off. With `fadeOut` (beats, at the tempo where the clip starts) the light fades from whatever it showed to dark over that long, capped at the clip's length: one off command with that transition (a part that starts later sends the remaining time). |
 | `reveal` | The sealed color at `brightness`. In the editor it shows as `reveal.rehearsalColor` unless a preview color is chosen. |
 
 `color` or `color2` may also be `$reveal` on any effect, with the same meaning.
@@ -168,6 +169,8 @@ degraded(clip, ctx) -> string|null
 ```js
 activeClipsAt(show, t) -> Map<fixtureId, {clip, track, fixtureIndex, fixtureCount}>
 stateAt(show, t, opts) -> Map<fixtureId, {on, color, brightness}>
+    // fade-outs included: after a clip with fadeOut ends (and nothing follows), its last state dims linearly to off;
+    // during a Blackout's fade, the state just before the Blackout dims linearly to off
     // opts = { revealColor?: '#RRGGBB' }. Fixtures with no clip: {on:false, color:'#000000', brightness:0}
 resolveTimeline(show, fixtureId) -> Interval[]
     // Non-overlapping, time-ordered intervals for one fixture after section 3.2:
@@ -207,7 +210,7 @@ Cue {
 Rules:
 
 1. For each fixture take `resolveTimeline`, then `effects.commands` for each interval.
-2. Where an interval ends and the next does not start within 0.05 s, add an off command with transition 0.3.
+2. Where an interval ends and the next does not start within 0.05 s, add an off command with transition 0.3, or the ending clip's `fadeOut` in seconds (`effects.fadeOutSeconds`, at the tempo where it ends) if it has one. A Blackout's `fadeOut` is its fade to dark, not used here.
 3. Turn commands into cues by fixture kind:
    - `rgb`: on -> `light.turn_on` with `rgb_color`, `brightness` (1..255), `transition`. off -> `light.turn_off` with `transition`.
    - `white`: same without `rgb_color`.

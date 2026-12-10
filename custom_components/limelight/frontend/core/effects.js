@@ -3,7 +3,7 @@
 
 import { SPEEDS, REVEAL, locate } from './model.js';
 import { beatDur, beatTimesInRange } from './time.js';
-import { hexToRgb, rgbToHex, mixHex, resolveColor } from './color.js';
+import { hexToRgb, rgbToHex, mixHex, resolveColor, hueHex, hexHue } from './color.js';
 
 const EPS = 1e-6;
 const ON_MIN = 0.001;
@@ -315,6 +315,67 @@ function chaseCommands(clip, a, end, ctx) {
   return out;
 }
 
+// ------------------------------------------------------------------ rainbow
+// One trip around the color wheel every `every` beats (at the tempo where the clip starts),
+// starting from the hue of `color`. On a group with `spread`, each light starts further round
+// the wheel so the colors travel across the room. Every step sends the color the light should
+// reach by the next step, with a transition that long, so the light glides between them.
+
+const RAINBOW_MIN_STEP = 0.5; // s; also keeps the command rate kind to light bridges
+const RAINBOW_MAX_STEPS = 12; // per trip around the wheel
+
+function rainbowPlan(clip, ctx) {
+  const every = Math.max(0.25, num(clip.every, 16));
+  const loc = locate(ctx.show, clip.start);
+  const cycle = (loc.segment ? beatDur(loc.segment) : 0.5) * every;
+  const minStep = Math.max(RAINBOW_MIN_STEP, minIv(ctx));
+  let n = Math.min(RAINBOW_MAX_STEPS, Math.floor(cycle / minStep + 1e-9));
+  let effCycle = cycle;
+  if (n < 3) { // too fast to show the wheel at this speed: go round more slowly
+    n = 3;
+    effCycle = 3 * minStep;
+  }
+  const start = clip.color === REVEAL ? 0 : hexHue(clip.color);
+  const spread = clip.spread && ctx.fixtureCount > 1 ? (360 * num(ctx.fixtureIndex, 0)) / ctx.fixtureCount : 0;
+  return { cycle: effCycle, step: effCycle / n, slowed: effCycle > cycle + 1e-6, hue0: start + spread };
+}
+
+const rainbowHue = (clip, plan, t) => plan.hue0 + (360 * (t - clip.start)) / plan.cycle;
+
+function rainbowCommands(clip, a, end, ctx) {
+  const plan = rainbowPlan(clip, ctx);
+  const mi = minIv(ctx);
+  const gap = Math.max(0.1, mi);
+  const b = clip.brightness;
+  const gridT = (k) => clip.start + k * plan.step;
+  const out = [cmd(a, hueHex(rainbowHue(clip, plan, a)), b, 0)];
+  let k = Math.floor((a - clip.start) / plan.step + 1e-9) + 1; // first grid point after a
+  // start gliding at once, unless the first step is too close to fit another command
+  if (gridT(k) - (a + gap) >= mi - EPS && a + gap < end - EPS) {
+    out.push(cmd(a + gap, hueHex(rainbowHue(clip, plan, gridT(k))), b, gridT(k) - (a + gap)));
+  }
+  for (; gridT(k) < end - EPS && out.length < MAX_STEPS; k++) {
+    const t = gridT(k);
+    if (t - out[out.length - 1].t < mi - EPS) continue;
+    const next = Math.min(gridT(k + 1), clip.start + clip.dur);
+    out.push(cmd(t, hueHex(rainbowHue(clip, plan, next)), b, next - t));
+  }
+  return out;
+}
+
+// ----------------------------------------------------------------- fade out
+
+/**
+ * Seconds a clip's fade-out lasts at show time t (`fadeOut` is in beats), or 0 for none.
+ * Blackout: fade to dark at its start. Anything else: fade out when it ends, if nothing follows.
+ */
+export function fadeOutSeconds(clip, show, t) {
+  const beats = num(clip?.fadeOut, 0);
+  if (!(beats > 0)) return 0;
+  const loc = locate(show, t);
+  return beats * (loc.segment ? beatDur(loc.segment) : 0.5);
+}
+
 // ------------------------------------------------------------------- public
 
 /**
@@ -338,6 +399,8 @@ export function sample(clip, t, ctx) {
       const lv = chaseLevel(clip, stepIndexAt(plan.steps, t), ctx);
       return state(clip, ctx, lv.color, lv.brightness);
     }
+    case 'rainbow':
+      return state(clip, ctx, hueHex(rainbowHue(clip, rainbowPlan(clip, ctx), t)), clip.brightness);
     case 'hold':
     default:
       return state(clip, ctx, clip.color, clip.brightness);
@@ -356,9 +419,12 @@ export function commands(clip, t0, t1, ctx) {
   if (!(end > a + 1e-9)) return [];
   let out;
   switch (clip.effect) {
-    case 'blackout':
-      out = [cmd(a, '#000000', 0, 0)];
+    case 'blackout': {
+      // a fade to dark finishes `fadeOut` beats after the clip starts (or at its end if sooner)
+      const fadeEnd = clip.start + Math.min(fadeOutSeconds(clip, ctx.show, clip.start), clip.dur);
+      out = [cmd(a, '#000000', 0, Math.max(0, fadeEnd - a))];
       break;
+    }
     case 'reveal':
       out = [cmd(a, REVEAL, clip.brightness, 0)];
       break;
@@ -373,6 +439,9 @@ export function commands(clip, t0, t1, ctx) {
       break;
     case 'chase':
       out = chaseCommands(clip, a, end, ctx);
+      break;
+    case 'rainbow':
+      out = rainbowCommands(clip, a, end, ctx);
       break;
     case 'hold':
     default:
@@ -395,6 +464,9 @@ export function degraded(clip, ctx) {
     if (stepPlan(clip, ctx).widened) return `Twinkle is too fast for a ${speed} light. It will change less often.`;
   } else if (clip.effect === 'chase') {
     if (stepPlan(clip, ctx).widened) return `Chase is too fast for a ${speed} light. It will step less often.`;
+  } else if (clip.effect === 'rainbow') {
+    const plan = rainbowPlan(clip, ctx);
+    if (plan.slowed) return `Rainbow is too fast for a ${speed} light. It will go round every ${Math.round(plan.cycle * 10) / 10} seconds instead.`;
   }
   return null;
 }

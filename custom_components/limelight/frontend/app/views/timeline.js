@@ -8,7 +8,7 @@
 import { h, icon, clear } from '../ui.js';
 import * as model from '../../core/model.js';
 import * as time from '../../core/time.js';
-import { mixHex, hexToRgb, resolveColor } from '../../core/color.js';
+import { mixHex, hexToRgb, resolveColor, hueHex, hexHue } from '../../core/color.js';
 import { markerName } from '../../core/markers.js';
 
 const LOOK_TYPE = 'application/x-limelight-look';
@@ -92,6 +92,9 @@ export const styles = `
 .ll-tl-clip.is-dragging { z-index: 20; opacity: .93; cursor: grabbing; box-shadow: 0 6px 18px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.2); }
 .ll-tl-clip--blackout { box-shadow: inset 0 0 0 1px var(--ll-line-strong); }
 .ll-tl-clip--reveal { box-shadow: none; border: 1.5px dashed #B79BFF; }
+.ll-tl-clip.has-fadeout { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--ll-fade, 14px)), rgba(0,0,0,.25)); mask-image: linear-gradient(90deg, #000 calc(100% - var(--ll-fade, 14px)), rgba(0,0,0,.25)); }
+.ll-tl-clip--blackout.has-fadeout { -webkit-mask-image: none; mask-image: none; }
+.ll-tl-fadein { position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none; background: linear-gradient(90deg, rgba(238,236,243,.38), rgba(238,236,243,0)); }
 .ll-tl-cliptext { min-width: 0; overflow: hidden; text-overflow: ellipsis; pointer-events: none; border-radius: 4px; }
 .ll-tl-cliptext.is-chip { padding: 1px 6px; background: rgba(13,14,19,.7); color: #EEECF3; }
 .ll-tl-h { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; touch-action: none; z-index: 1; }
@@ -389,6 +392,17 @@ export function createTimeline(host, ctx) {
         chip = true;
         break;
       }
+      case 'rainbow': {
+        // one band of the gradient per trip round the wheel, so its width shows the speed
+        const loc = model.locate(show, clip.start);
+        const beat = loc.segment ? time.beatDur(loc.segment) : 0.5;
+        const period = clamp(beat * (clip.every || model.RAINBOW_EVERY) * zoom, 24, 4000);
+        const h0 = clip.color === model.REVEAL ? 0 : hexHue(clip.color);
+        const stops = [0, 1, 2, 3, 4, 5, 6].map((i) => `${dimmed(hueHex(h0 + i * 60), b1)} ${((period * i) / 6).toFixed(1)}px`);
+        bgCss = `repeating-linear-gradient(90deg, ${stops.join(', ')})`;
+        chip = true;
+        break;
+      }
       case 'blackout':
         bgCss = 'repeating-linear-gradient(45deg, #08090c 0 4px, #1c1e29 4px 8px)';
         chip = true;
@@ -414,12 +428,19 @@ export function createTimeline(host, ctx) {
     const name = clip.name || effectName(clip.effect);
     const showText = w >= Math.min(60, name.length * 6.8 + (look.chip ? 26 : 18));
     const hw = clamp(w * 0.28, 5, 12);
+    // fade-out: drawn as the clip's last stretch fading (or, for Blackout, light fading from its start)
+    const fadeSecs = Number(clip.fadeOut) > 0 ? Number(clip.fadeOut) * (() => {
+      const loc = model.locate(show, clip.effect === 'blackout' ? clip.start : clip.start + clip.dur - 1e-6);
+      return loc.segment ? time.beatDur(loc.segment) : 0.5;
+    })() : 0;
+    const fadePx = Math.min(w, Math.max(8, fadeSecs * zoom));
     const el = h('div', {
-      class: `ll-tl-clip ll-tl-clip--${clip.effect}`, role: 'button', tabindex: -1, dataset: { id: clip.id },
+      class: `ll-tl-clip ll-tl-clip--${clip.effect}${fadeSecs > 0 ? ' has-fadeout' : ''}`, role: 'button', tabindex: -1, dataset: { id: clip.id },
       title: `${name}: ${time.fmtTime(clip.start)} to ${time.fmtTime(clip.start + clip.dur)}`,
       attrs: { 'aria-label': `${name}, ${time.fmtTime(clip.start)} to ${time.fmtTime(clip.start + clip.dur)}`, 'aria-pressed': 'false' },
-      style: { left: `${clip.start * zoom}px`, width: `${w}px`, background: look.bgCss, color: look.text || '#EEECF3' },
+      style: { left: `${clip.start * zoom}px`, width: `${w}px`, background: look.bgCss, color: look.text || '#EEECF3', '--ll-fade': `${Math.min(fadePx, w * 0.6).toFixed(1)}px` },
     },
+    fadeSecs > 0 && clip.effect === 'blackout' ? h('span', { class: 'll-tl-fadein', style: { width: `${fadePx.toFixed(1)}px` } }) : null,
     h('span', { class: 'll-tl-h ll-tl-h--l', dataset: { edge: 'l' }, style: { width: `${hw}px` } }),
     showText ? h('span', { class: `ll-tl-cliptext${look.chip ? ' is-chip' : ''}` }, name) : null,
     h('span', { class: 'll-tl-h ll-tl-h--r', dataset: { edge: 'r' }, style: { width: `${hw}px` } }));
@@ -1198,7 +1219,7 @@ export function createTimeline(host, ctx) {
       store.update((d) => {
         const f = model.findClip(d, id);
         if (!f) return;
-        Object.assign(f.clip, { effect: look.effect, color: look.color, color2: look.color2, brightness: look.brightness, brightness2: look.brightness2, every: look.every });
+        Object.assign(f.clip, { effect: look.effect, color: look.color, color2: look.color2, brightness: look.brightness, brightness2: look.brightness2, every: look.every, spread: !!look.spread, fadeOut: Number(look.fadeOut) || 0 });
       }, { label: `Apply ${look.name}` });
       setSel([id], trackId);
       return;
