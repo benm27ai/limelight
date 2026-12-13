@@ -14,45 +14,54 @@ import {
 export const styles = `
 .ll-insp {
   height: 100%; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
-  display: flex; flex-direction: column; gap: 10px; padding: 12px 14px;
-  background: var(--ll-panel); border: 1px solid var(--ll-line); border-radius: var(--ll-radius);
+  display: flex; flex-direction: column; gap: 16px; padding: 14px;
+  background: var(--ll-panel); border: none; border-radius: var(--ll-radius);
 }
-.ll-insp-head { display: flex; flex-direction: column; gap: 4px; }
-.ll-insp-title { font-family: var(--ll-display); font-weight: 700; font-size: 20px; line-height: 1.2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.ll-insp-title .ll-chip { font-family: var(--ll-font); }
-.ll-insp-range { font-family: var(--ll-mono); font-size: 13px; color: var(--ll-text-2); }
+.ll-insp-head { display: flex; flex-direction: column; gap: 3px; }
+.ll-insp-title { font-family: var(--ll-display); font-weight: 600; font-size: 21px; letter-spacing: -.02em; line-height: 1.2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.ll-insp-title .ll-chip { font-family: var(--ll-font); letter-spacing: 0; }
+.ll-insp-range { font-size: 12.5px; color: var(--ll-text-3); font-variant-numeric: tabular-nums; }
 .ll-insp-sec { display: flex; flex-direction: column; gap: 8px; }
-.ll-insp .ll-field { gap: 4px; }
+.ll-insp-sectitle { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #C7C7CC; }
+.ll-insp .ll-field { gap: 6px; }
+.ll-insp .ll-label { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #C7C7CC; }
 .ll-insp .ll-slider { min-height: 26px; }
 .ll-insp .ll-insp-warns { gap: 6px; }
-.ll-insp .ll-note { padding: 8px 12px; font-size: 13px; }
-.ll-insp .ll-input, .ll-insp .ll-select { min-height: 36px; }
-.ll-insp .ll-btn { min-height: 36px; }
+.ll-insp .ll-note { padding: 9px 12px; font-size: 13px; background: var(--ll-bg); }
+.ll-insp .ll-note--warn { background: rgba(255,198,74,.1); }
+.ll-insp .ll-input, .ll-insp .ll-select { min-height: 38px; background: var(--ll-bg); }
+.ll-insp .ll-btn { min-height: 38px; }
 .ll-insp .ll-slider { margin: -2px 0; }
-.ll-insp .ll-seg { display: flex; flex-wrap: wrap; width: 100%; }
-.ll-insp .ll-seg-btn { padding: 0 11px; flex: 1 1 auto; min-height: 30px; }
+.ll-insp .ll-seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); width: 100%; background: var(--ll-bg); }
+.ll-insp .ll-seg-btn { padding: 0 8px; min-height: 32px; }
 .ll-insp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .ll-insp-slide { display: grid; grid-template-columns: minmax(0, 1fr) 46px; align-items: center; gap: 10px; }
-.ll-insp-pct { font-family: var(--ll-mono); font-size: 13px; color: var(--ll-text-2); text-align: right; }
-.ll-insp-time .ll-input { font-family: var(--ll-mono); }
-.ll-insp-actions { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--ll-line); margin-top: 0; padding-top: 10px; }
+.ll-insp-pct { font-size: 13px; color: var(--ll-text-3); text-align: right; font-variant-numeric: tabular-nums; }
+.ll-insp-time .ll-input { font-variant-numeric: tabular-nums; }
+.ll-insp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .ll-insp-actions .ll-btn { flex: 1 1 auto; padding: 0 12px; }
 .ll-insp-look { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
 .ll-insp-look .ll-input { flex: 1 1 140px; }
-.ll-insp-tips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
-.ll-insp-tips li { display: flex; gap: 10px; color: var(--ll-text-2); font-size: 14px; }
-.ll-insp-tips .ll-icon { color: var(--ll-accent); margin-top: 2px; }
-.ll-insp-pal { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.ll-insp-pcell { position: relative; width: 44px; height: 44px; }
-.ll-insp-pcolor { appearance: none; -webkit-appearance: none; width: 44px; height: 44px; padding: 0; border: 2px solid var(--ll-line-strong); border-radius: 50%; background: none; cursor: pointer; overflow: hidden; }
+.ll-insp-tips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.ll-insp-tips li { display: flex; gap: 10px; color: var(--ll-text-3); font-size: 12.5px; }
+.ll-insp-tips .ll-icon { color: var(--ll-text-3); margin-top: 1px; }
+.ll-insp-pal { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.ll-insp-pcell { position: relative; width: 36px; height: 36px; }
+.ll-insp-pcolor { appearance: none; -webkit-appearance: none; width: 36px; height: 36px; padding: 0; border: 3px solid var(--ll-panel); border-radius: 50%; background: none; cursor: pointer; overflow: hidden; box-shadow: 0 0 0 1px var(--ll-line-strong); }
 .ll-insp-pcolor::-webkit-color-swatch-wrapper { padding: 0; }
 .ll-insp-pcolor::-webkit-color-swatch { border: none; border-radius: 50%; }
 .ll-insp-pcolor::-moz-color-swatch { border: none; border-radius: 50%; }
 .ll-insp-prem {
-  position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center;
-  border-radius: 50%; border: 1px solid var(--ll-line-strong); background: var(--ll-raised); color: var(--ll-text-2); cursor: pointer;
+  position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0; display: grid; place-items: center;
+  border-radius: 50%; border: none; background: #3A3A3F; color: var(--ll-text); cursor: pointer;
 }
-.ll-insp-prem:hover { color: var(--ll-bad); border-color: var(--ll-bad); }
+.ll-insp-prem:hover { background: var(--ll-bad); color: #0B0B0C; }
+.ll-insp-prem { display: none; }
+.ll-insp-pcell:hover .ll-insp-prem, .ll-insp-pcell:focus-within .ll-insp-prem { display: grid; }
+@media (hover: none) { .ll-insp-prem { display: grid; } }
+.ll-insp-padd { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1.5px dashed var(--ll-line-strong); background: transparent; color: var(--ll-text-2); cursor: pointer; }
+.ll-insp-padd:hover { color: var(--ll-text); border-color: var(--ll-text-3); }
+.ll-insp-padd[disabled] { opacity: .35; cursor: not-allowed; }
 .ll-insp-warns { display: flex; flex-direction: column; gap: 8px; }
 .ll-insp-warns .ll-note p { margin: 0; }
 .ll-insp-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
@@ -231,16 +240,6 @@ export function createInspector(root, ctx) {
 
   // ----------------------------------------------------- nothing selected
   function emptyView(show) {
-    const tips = [
-      ['plus', 'Double-click a track to add a clip.'],
-      ['bolt', 'Double-click the Home Assistant row to run a scene or light effect at that moment.'],
-      ['grip', 'Drag the edges of a clip to change its length.'],
-      ['play', 'Press Space to play and pause.'],
-    ];
-    el.appendChild(h('div', { class: 'll-insp-head' },
-      h('h2', { class: 'll-insp-title' }, 'Nothing selected'),
-      h('ul', { class: 'll-insp-tips' }, tips.map(([ic, text]) => h('li', null, icon(ic, 16), h('span', null, text))))));
-
     const live = liveEditor('Change show color');
     const row = h('div', { class: 'll-insp-pal', dataset: { k: 'palette' } });
     const inputs = [];
@@ -258,19 +257,26 @@ export function createInspector(root, ctx) {
         cell.appendChild(h('button', {
           type: 'button', class: 'll-insp-prem', title: 'Remove color', attrs: { 'aria-label': `Remove show color ${i + 1}` },
           onClick: () => store.update((d) => { d.palette.splice(i, 1); }, { label: 'Remove show color' }),
-        }, icon('close', 12)));
+        }, icon('close', 11)));
       }
       row.appendChild(cell);
     });
-    const addBtn = h('button', {
-      type: 'button', class: 'll-btn', disabled: show.palette.length >= 8,
+    row.appendChild(h('button', {
+      type: 'button', class: 'll-insp-padd', disabled: show.palette.length >= 8, title: 'Add a color',
+      attrs: { 'aria-label': 'Add a show color' },
       onClick: () => store.update((d) => { if (d.palette.length < 8) d.palette.push('#FFFFFF'); }, { label: 'Add show color' }),
-    }, icon('plus', 16), 'Add color');
+    }, icon('plus', 16)));
     el.appendChild(h('div', { class: 'll-insp-sec' },
-      h('h3', { class: 'll-h2', style: 'font-size:16px' }, 'Show colors'),
-      h('p', { class: 'll-hint' }, 'These are the colors offered when you pick one for a clip. Between 2 and 8.'),
+      h('h3', { class: 'll-insp-sectitle' }, 'Colours in this show'),
       row,
-      h('div', null, addBtn)));
+      h('p', { class: 'll-hint' }, 'Offered whenever you pick a colour for a clip. Between 2 and 8.')));
+
+    const tips = [
+      ['plus', 'Double-click a light’s row to add a clip.'],
+      ['bolt', 'Double-click the Home Assistant row to run a scene, a light effect or a TV video at that moment.'],
+      ['play', 'Press Space to play and pause.'],
+    ];
+    el.appendChild(h('ul', { class: 'll-insp-tips' }, tips.map(([ic, text]) => h('li', null, icon(ic, 14), h('span', null, text)))));
     syncs.push(() => {
       const pal = store.get().show.palette;
       inputs.forEach((inp, i) => { if (pal[i] && !isFocused(inp)) inp.value = pal[i]; });
@@ -576,7 +582,7 @@ export function createInspector(root, ctx) {
       }
     }
     if (!show.screen?.player) {
-      body.appendChild(h('p', { class: 'll-hint' }, 'To play videos on the TV from here, pick your TV on the Screen tab.'));
+      body.appendChild(h('p', { class: 'll-hint' }, 'To play videos on the TV from here, pick your TV on the TV page.'));
     }
 
     const atIn = h('input', { type: 'text', class: 'll-input', inputMode: 'decimal', autocomplete: 'off', dataset: { k: 'mk-at' } });

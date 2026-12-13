@@ -318,7 +318,7 @@ export function validateShow(show) {
   if (!show.segments.length) out.push({ level: 'error', message: 'Add at least one song.' });
   show.segments.forEach((seg, i) => {
     if (seg.playFile) {
-      if (!seg.fileKey) out.push({ level: 'error', message: `Song ${i + 1} is set to play your file, but the file is not on Home Assistant yet. Open the Song tab and choose My file again.` });
+      if (!seg.fileKey) out.push({ level: 'error', message: `Song ${i + 1} is set to play your file, but the file is not on Home Assistant yet. Open the Music page and choose My file again.` });
     } else if (!seg.uri) out.push({ level: 'error', message: `Song ${i + 1} has no Spotify link.` });
     if (segmentDur(seg) <= 0) out.push({ level: 'error', message: `Song ${i + 1} has no length. Check its start and end.` });
   });

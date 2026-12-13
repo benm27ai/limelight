@@ -15,7 +15,7 @@ const domainOf = (entity) => String(entity || '').split('.', 1)[0];
 /** Videos a pick can show on the TV besides the show's own: black, and closing the cast player. */
 export const TV_BUILTINS = { black: 'Black screen', off: 'Close the video on the TV' };
 
-/** Label of a TV video: a built-in, or one of the show's videos (Screen tab). */
+/** Label of a TV video: a built-in, or one of the show's videos (TV page). */
 export function videoLabel(video, show) {
   if (TV_BUILTINS[video]) return TV_BUILTINS[video];
   const v = (show?.screen?.videos || []).find((x) => x.key === video);
@@ -163,11 +163,11 @@ export function markerWarnings(show, states = null) {
     if (m.t > total + 0.01) add('warn', `${name} is after the end of the show, so it will not run.`);
     const tvPicks = markerPicks(m).filter(([, p]) => p.video);
     const player = show.screen?.player;
-    if (tvPicks.length && !player) add('error', `${name} plays on the TV. Pick your TV on the Screen tab first.`);
-    else if (tvPicks.length && states && !states[player]) add('error', `${name}: Home Assistant has nothing called ${player}. Pick your TV again on the Screen tab.`);
+    if (tvPicks.length && !player) add('error', `${name} plays on the TV. Pick your TV on the TV page first.`);
+    else if (tvPicks.length && states && !states[player]) add('error', `${name}: Home Assistant has nothing called ${player}. Pick your TV again on the TV page.`);
     for (const [, p] of tvPicks) {
       if (!TV_BUILTINS[p.video] && !(show.screen?.videos || []).some((v) => v.key === p.video)) {
-        add('error', `${name} plays a video that is no longer on the Screen tab. Pick it again.`);
+        add('error', `${name} plays a video that is no longer on the TV page. Pick it again.`);
       }
     }
     if (m.kind === 'reveal') {

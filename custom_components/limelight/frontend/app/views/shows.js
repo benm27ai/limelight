@@ -9,14 +9,20 @@ import { VERSION } from '../version.js';
 export const meta = { id: 'shows', title: 'Shows' };
 
 export const styles = `
-.ll-shows-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.ll-shows-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; margin-bottom: 24px; }
+.ll-shows-headtext { flex: 1 1 320px; min-width: 0; }
+.ll-shows-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
 .ll-shows-new { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-bottom: 18px; }
 .ll-shows-new .ll-field { flex: 1 1 240px; }
-.ll-shows-card { display: flex; flex-direction: column; gap: 12px; }
+.ll-shows-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .ll-shows-card h2 { overflow-wrap: anywhere; }
+.ll-shows-cover { display: block; width: 100%; aspect-ratio: 16 / 8; border: none; padding: 0; cursor: pointer; transition: filter .15s; }
+.ll-shows-cover:hover { filter: brightness(1.15); }
+.ll-shows-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; }
 .ll-shows-meta { display: flex; flex-wrap: wrap; gap: 6px; }
 .ll-shows-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: auto; }
-.ll-shows-actions .ll-btn--primary { flex: 1 1 auto; }
+.ll-shows-actions .ll-btn--primary { margin-right: auto; padding: 0 20px; }
+.ll-shows-actions .ll-btn--icon { width: 34px; min-height: 34px; }
 .ll-shows-demo { margin-bottom: 18px; }
 .ll-shows-headbtns { display: flex; flex-wrap: wrap; gap: 8px; }
 .ll-shows-deleted { margin-top: 28px; display: flex; flex-direction: column; gap: 10px; }
@@ -24,8 +30,8 @@ export const styles = `
 .ll-shows-delrow b { flex: 1 1 200px; overflow-wrap: anywhere; }
 .ll-shows-vmodal { width: min(100%, 600px); max-height: min(86vh, 760px); display: flex; flex-direction: column; gap: 12px; }
 .ll-shows-vlist { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.ll-shows-vrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--ll-line); border-radius: 12px; background: var(--ll-raised); }
-.ll-shows-vrow.is-now { border-color: var(--ll-line-strong); background: transparent; }
+.ll-shows-vrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: none; border-radius: 12px; background: var(--ll-raised); }
+.ll-shows-vrow.is-now { background: transparent; box-shadow: inset 0 0 0 1px var(--ll-line-strong); }
 .ll-shows-vwhen { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ll-shows-vwhen b { font-size: 14px; }
 .ll-shows-vwhen span { font-size: 12.5px; color: var(--ll-text-2); }
@@ -371,23 +377,37 @@ export function mount(root, ctx) {
     return form;
   }
 
+  /** A soft glow picture for each show, the same every time for the same show. */
+  function cover(id) {
+    const tones = [['230,243,156', '245,245,247'], ['245,226,194', '230,243,156'], ['201,182,255', '245,245,247'], ['245,245,247', '230,243,156']];
+    let n = 0;
+    for (const ch of String(id)) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+    const [a, b] = tones[n % tones.length];
+    const x = 30 + (n % 40);
+    return `radial-gradient(circle at ${x}% 58%, rgba(${a},.95) 0 5%, rgba(${a},.28) 11%, rgba(${a},0) 30%), radial-gradient(circle at ${x + 22}% 46%, rgba(${b},.8) 0 3.5%, rgba(${b},.2) 9%, rgba(${b},0) 24%), linear-gradient(180deg, #17151C, #0B0A0E)`;
+  }
+
   function showCard(s) {
     return h('article', { class: 'll-card ll-shows-card' },
+      h('button', { type: 'button', class: 'll-shows-cover', style: { background: cover(s.id) }, title: `Open ${s.name}`, attrs: { 'aria-label': `Open ${s.name}` }, onClick: () => open(s) }),
+      h('div', { class: 'll-shows-body' },
       h('h2', { class: 'll-h2' }, s.name),
       h('div', { class: 'll-shows-meta', dataset: { meta: s.id } }, metaChips(s), h('span', { class: 'll-muted', style: 'font-size:13px' }, ago(s.updatedAt))),
       h('div', { class: 'll-shows-actions' },
         h('button', { type: 'button', class: 'll-btn ll-btn--primary', onClick: () => open(s) }, 'Open'),
-        h('button', { type: 'button', class: 'll-btn ll-btn--icon', title: 'Earlier versions', attrs: { 'aria-label': `Earlier versions of ${s.name}` }, onClick: (e) => openVersions(s, e.currentTarget) }, icon('history')),
-        h('button', { type: 'button', class: 'll-btn ll-btn--icon', title: 'Download to a file', attrs: { 'aria-label': `Download ${s.name} to a file` }, onClick: () => download(s) }, icon('download')),
-        h('button', { type: 'button', class: 'll-btn ll-btn--icon', title: 'Duplicate', attrs: { 'aria-label': `Duplicate ${s.name}` }, onClick: () => duplicate(s) }, icon('copy')),
-        h('button', { type: 'button', class: 'll-btn ll-btn--icon ll-btn--danger', title: 'Delete', attrs: { 'aria-label': `Delete ${s.name}` }, onClick: () => remove(s) }, icon('trash'))));
+        h('button', { type: 'button', class: 'll-btn ll-btn--ghost ll-btn--icon', title: 'Earlier versions', attrs: { 'aria-label': `Earlier versions of ${s.name}` }, onClick: (e) => openVersions(s, e.currentTarget) }, icon('history')),
+        h('button', { type: 'button', class: 'll-btn ll-btn--ghost ll-btn--icon', title: 'Download to a file', attrs: { 'aria-label': `Download ${s.name} to a file` }, onClick: () => download(s) }, icon('download')),
+        h('button', { type: 'button', class: 'll-btn ll-btn--ghost ll-btn--icon', title: 'Duplicate', attrs: { 'aria-label': `Duplicate ${s.name}` }, onClick: () => duplicate(s) }, icon('copy')),
+        h('button', { type: 'button', class: 'll-btn ll-btn--ghost ll-btn--icon ll-btn--danger', title: 'Delete', attrs: { 'aria-label': `Delete ${s.name}` }, onClick: () => remove(s) }, icon('trash')))));
   }
 
   function render() {
     const shows = store.get().shows;
     clear(page);
     page.appendChild(h('div', { class: 'll-shows-head' },
-      h('h1', { class: 'll-h1' }, 'Your shows'),
+      h('div', { class: 'll-shows-headtext' },
+        h('h1', { class: 'll-h1' }, 'Your shows'),
+        h('p', { class: 'll-lead' }, 'Each show is your music, your lights and a timeline that ties them together.')),
       h('div', { class: 'll-shows-headbtns' },
         h('button', { type: 'button', class: 'll-btn', title: 'Load a show from a file you downloaded', onClick: () => fileInput.click() }, icon('upload'), 'Import'),
         creating ? null : h('button', { type: 'button', class: 'll-btn ll-btn--primary', onClick: () => { creating = true; render(); } }, icon('plus'), 'New show'))));
@@ -407,7 +427,7 @@ export function mount(root, ctx) {
           h('button', { type: 'button', class: 'll-btn ll-btn--primary', onClick: () => { creating = true; render(); } }, icon('plus'), 'New show')));
       }
     } else {
-      page.appendChild(h('div', { class: 'll-grid' }, shows.map(showCard)));
+      page.appendChild(h('div', { class: 'll-shows-grid' }, shows.map(showCard)));
       loadDetails(shows);
     }
     if (deleted.length) {

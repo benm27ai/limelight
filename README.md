@@ -4,7 +4,7 @@ Limelight is a light show studio for Home Assistant. You build a show for your o
 
 ## Status
 
-Limelight is version 0.6.1. The version shows in the top right corner of the editor. Most of it has been tested only against a simulated Home Assistant and fake devices. It is in its first debugging pass on a real Home Assistant, Sonos speaker and lights, so expect rough edges. Three things are most likely to need tuning:
+Limelight is version 0.7.0. The version shows in the top right corner of the editor. Most of it has been tested only against a simulated Home Assistant and fake devices. It is in its first debugging pass on a real Home Assistant, Sonos speaker and lights, so expect rough edges. Three things are most likely to need tuning:
 
 - The Sonos position lock, which estimates where the song is. This is the largest unknown.
 - Per-light delay, the "ms early" setting for each light.
@@ -26,36 +26,37 @@ Updating: only updates that change the engine need a Home Assistant restart. Aft
 ## First run
 
 1. **Shows.** Create a show, or open one you already have.
-2. **Song.** Add a Spotify link, set the in and out points, and drop in an audio file you own. The file provides the sound wave, tempo and beat grid.
-3. **Stage.** Pick the lights, say what each can do and how quickly it responds, group them, and optionally pin them on a room photo.
-4. **Rough cut.** Choose a story, such as The reveal or Party. Limelight drafts the timeline from the song's shape. Treat it as a starting point.
-5. **Edit.** Add, move and resize clips on a track per light or group. Snap to beats, undo, and preview in the browser. Effects: Hold, Fade, Pulse, Twinkle, Chase, Rainbow (once round the colors every 1 to 16 bars, optionally spread across a group), Blackout and Reveal. Any clip can fade out when it ends, and a Blackout can fade to dark instead of cutting off.
+2. **Music.** Add a Spotify link, set the in and out points, and drop in an audio file you own. The file provides the sound wave, tempo and beat grid.
+3. **Lights.** Pick the lights, say what each can do and how quickly it responds, group them, and optionally pin them on a room photo.
+4. **TV.** Optionally pick your TV and add videos: a waiting screen, an intro, and one answer video for each answer.
+5. **Draft.** Choose a story, such as The reveal or Party. Limelight drafts the timeline from the song's shape. Treat it as a starting point.
+6. **Timeline.** Add, move and resize clips on a track per light or group. Drag a look from the Looks panel onto a light, or click a clip to change it in the same panel. Snap to beats, undo, and preview in the browser. Effects: Hold, Fade, Pulse, Twinkle, Chase, Rainbow (once round the colors every 1 to 16 bars, optionally spread across a group), Blackout and Reveal. Any clip can fade out when it ends, and a Blackout can fade to dark instead of cutting off.
    The Home Assistant row at the top of the timeline runs your own scenes, scripts, automations or light effects (such as Twinkly patterns) at a moment in the song. Double-click it to add a marker. A Reveal marker has one choice per answer and runs the one that matches the sealed answer, so the tree can reveal with a pattern you made.
-6. **Finale.** Seal the reveal color, and create a keeper link if someone else should choose it.
-7. **Rehearse.** Check show health, set per-light timing and the music offset, and run a full rehearsal.
-8. **Remote.** Use the phone page to start, reveal, restore the house lights, or nudge timing.
+7. **Reveal.** Seal the reveal color, and create a keeper link if someone else should choose it.
+8. **Rehearse.** Check show health, set per-light timing and the music offset, and run a full rehearsal.
+9. **Showtime.** Use it on your phone to start, reveal, restore the house lights, or nudge timing.
 
 Before building the real show, run a 20-second test show with two or three lights.
 
 ## How the music stays in time
 
 - The audio file is analyzed in your browser. It stays there unless you set the speaker to My file.
-- The speaker plays either the Spotify link or your own file. On the Song tab, "The speaker plays" switches between them for each song.
+- The speaker plays either the Spotify link or your own file. On the Music page, "The speaker plays" switches between them for each song.
   - Spotify: Limelight does not receive the audio, so your file and the Spotify version must be the same recording for the timing to match.
   - My file: the file is copied to Home Assistant (folder `limelight_audio` in the config folder) and the speaker streams it from there over your home network. It is the same audio you edit against. The speaker fetches it from a link with a long random name and no login.
 - At the start of each song, the engine polls the speaker's position. Sonos reports whole seconds, so each poll narrows down when the song began.
 - Cut points are whole seconds, because that is what Sonos allows.
-- The music offset is set per show. A positive value makes lights fire later. The Remote nudge adjusts timing during a show, is capped at 5 seconds either way, and resets when a show starts.
+- The music offset is set per show. A positive value makes lights fire later. The Showtime nudge adjusts timing during a show, is capped at 5 seconds either way, and resets when a show starts.
 - Each light's "ms early" setting, from a flash-against-a-click test, makes that light fire early by that amount.
 
 ## The TV screen
 
-The Screen tab puts videos on a TV through its built-in Chromecast (an LG TV's works; an Apple TV refuses videos from Home Assistant).
+The TV page puts videos on a TV through its built-in Chromecast (an LG TV's works; an Apple TV refuses videos from Home Assistant).
 
-- **Before the show:** a waiting video loops on the TV. Start it from the Screen tab or the Remote page.
+- **Before the show:** a waiting video loops on the TV. Start it from the TV page or Showtime.
 - **When you press Start:** an intro video plays once, with its sound through the TV's speaker, then the song and lights begin.
 - **During the show:** the TV stays dark (a built-in black video, so an OLED screen is fully off).
-- **The reveal:** a Reveal marker on the Edit tab plays the right answer video, chosen from the sealed answer at that moment, and keeps it looping. Place it about 3 seconds before the tree reveal: a TV takes a moment to start a video.
+- **The reveal:** a Reveal marker on the Timeline plays the right answer video, chosen from the sealed answer at that moment, and keeps it looping. Place it about 3 seconds before the tree reveal: a TV takes a moment to start a video.
 
 Videos are stored on Home Assistant like song files, up to 300 MB each. MP4 plays best.
 
@@ -71,7 +72,7 @@ Every save says which version of the show it started from. If the show was saved
 
 ## The sealed answer
 
-The Finale screen creates a keeper link. Anyone with the link can open it on a phone without logging in, and pick one of the two reveal colors.
+The Reveal page creates a keeper link. Anyone with the link can open it on a phone without logging in, and pick one of the two reveal colors.
 
 - A link works once. A new link for a show makes earlier unused links stop working.
 - The choice is stored in a private Home Assistant storage file. The editor learns only whether a show is sealed, and when.

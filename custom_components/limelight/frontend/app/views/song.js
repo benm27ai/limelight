@@ -6,16 +6,16 @@ import * as model from '../../core/model.js';
 import * as time from '../../core/time.js';
 import * as analyze from '../../core/analyze.js';
 
-export const meta = { id: 'song', title: 'Song' };
+export const meta = { id: 'song', title: 'Music' };
 
 export const styles = `
-.ll-song-lead { margin: 6px 0 20px; max-width: 70ch; }
+.ll-song-lead { margin: 6px 0 24px; max-width: 70ch; }
 .ll-song-stack { display: flex; flex-direction: column; gap: 16px; }
 .ll-song-card { display: flex; flex-direction: column; gap: 18px; }
 .ll-song-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ll-song-num {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 34px; height: 34px; border-radius: 50%; background: var(--ll-accent); color: var(--ll-on-accent);
+  width: 34px; height: 34px; border-radius: 50%; background: var(--ll-raised); color: var(--ll-text);
   font-family: var(--ll-display); font-weight: 700;
 }
 .ll-song-name { flex: 1 1 140px; min-width: 0; font-family: var(--ll-display); font-weight: 700; font-size: 20px; overflow-wrap: anywhere; }
@@ -43,7 +43,7 @@ export const styles = `
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px;
   border: 1px dashed var(--ll-line-strong); border-radius: var(--ll-radius-ctl); color: var(--ll-text-2); font-size: 14px;
 }
-.ll-song-drop.is-over { border-color: var(--ll-accent); background: rgba(255,180,74,.08); color: var(--ll-text); }
+.ll-song-drop.is-over { border-color: var(--ll-accent); background: rgba(230,243,156,.08); color: var(--ll-text); }
 .ll-song-status { display: flex; flex-direction: column; gap: 8px; }
 .ll-song-spin {
   width: 16px; height: 16px; border-radius: 50%; flex: none;
@@ -56,10 +56,10 @@ export const styles = `
 .ll-song-handle {
   position: absolute; top: -6px; bottom: -6px; width: 32px; margin-left: -16px; cursor: ew-resize; touch-action: none; z-index: 2;
 }
-.ll-song-handle::before { content: ''; position: absolute; left: 14px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--ll-accent); box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
+.ll-song-handle::before { content: ''; position: absolute; left: 14px; top: 0; bottom: 0; width: 4px; border-radius: 2px; background: #F5F5F7; box-shadow: 0 0 0 1px rgba(0,0,0,.5); }
 .ll-song-handle::after {
   content: ''; position: absolute; left: 6px; top: 50%; width: 20px; height: 28px; margin-top: -14px; border-radius: 7px;
-  background: var(--ll-accent); box-shadow: 0 0 0 1px rgba(0,0,0,.5); opacity: .95;
+  background: #F5F5F7; box-shadow: 0 0 0 1px rgba(0,0,0,.5); opacity: .95;
 }
 .ll-song-handle:focus-visible { outline: none; }
 .ll-song-handle:focus-visible::after { box-shadow: 0 0 0 2px var(--ll-bg), 0 0 0 4px #fff; }
@@ -198,9 +198,8 @@ export function mount(root, ctx) {
   const page = h('div', { class: 'll-page' });
   root.appendChild(page);
 
-  page.appendChild(h('h1', { class: 'll-h1' }, 'Pick the songs and the speaker'));
-  page.appendChild(h('p', { class: 'll-muted ll-song-lead' },
-    'Songs play from Spotify on your speaker. Add each song\'s link, choose where it starts and ends, and drop in an audio file you own so Limelight can see the wave and the beat.'));
+  page.appendChild(h('div', null, h('h1', { class: 'll-h1' }, 'Music'), h('p', { class: 'll-lead ll-song-lead' },
+    'Pick the speaker and the songs. Add an audio file you own, and Limelight finds the beat for you.')));
 
   const stack = h('div', { class: 'll-song-stack' });
   page.appendChild(stack);
@@ -315,7 +314,7 @@ export function mount(root, ctx) {
       const label = `Song ${i + 1}, ${time.fmtClock(d)}`;
       stripEl.appendChild(h('div', {
         class: 'll-song-seg', title: `${label}${seg.title ? `: ${seg.title}` : ''}`,
-        style: { flex: `${Math.max(d, 0.5)} 1 0`, background: i % 2 ? 'rgba(255,180,74,.10)' : 'rgba(255,180,74,.20)' },
+        style: { flex: `${Math.max(d, 0.5)} 1 0`, background: i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.1)' },
       }, h('span', null, label)));
     });
     const total = model.showDuration(show);
@@ -883,9 +882,9 @@ export function mount(root, ctx) {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, WAVE_H);
       const cs = getComputedStyle(canvas);
-      const accent = cs.getPropertyValue('--ll-accent').trim() || '#FFB44A';
-      const dim = cs.getPropertyValue('--ll-line-strong').trim() || '#3A3D4E';
-      const text3 = cs.getPropertyValue('--ll-text-3').trim() || '#9290A3';
+      const accent = '#D1D1D6';
+      const dim = cs.getPropertyValue('--ll-line-strong').trim() || '#3A3A3F';
+      const text3 = cs.getPropertyValue('--ll-text-3').trim() || '#8E8E93';
       const dur = Math.max(1, seg.trackDuration);
       const peaks = seg.peaks || [];
       const pps = seg.peaksPerSec || 10;
@@ -912,7 +911,7 @@ export function mount(root, ctx) {
       g.textBaseline = 'top';
       secs.forEach((s, i) => {
         const x = Math.round((s.t / dur) * w) + 0.5;
-        g.strokeStyle = 'rgba(238,236,243,0.2)';
+        g.strokeStyle = 'rgba(245,245,247,0.2)';
         g.lineWidth = 1;
         g.beginPath(); g.moveTo(x, 0); g.lineTo(x, WAVE_H); g.stroke();
         const nextX = i + 1 < secs.length ? (secs[i + 1].t / dur) * w : w;

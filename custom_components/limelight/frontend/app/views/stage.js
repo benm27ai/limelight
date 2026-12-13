@@ -7,7 +7,7 @@ import { hexToRgb, mixHex } from '../../core/color.js';
 
 export const styles = `
 .ll-stage { position: relative; width: 100%; height: 100%; min-height: var(--ll-stage-min, 280px); max-height: min(78vh, 780px);
-  border-radius: 12px; overflow: hidden; background: #0A0B10; border: 1px solid var(--ll-line); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  border-radius: 14px; overflow: hidden; background: #0B0A0E; border: none; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .ll-stage--edit { cursor: crosshair; }
 .ll-stage-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .ll-stage-pins { position: absolute; inset: 0; pointer-events: none; }
@@ -16,13 +16,13 @@ export const styles = `
 .ll-stage-pin::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; border: 1.5px dashed transparent; transition: border-color .12s, background .12s; }
 .ll-stage-pin:hover::after { border-color: rgba(255,255,255,.55); background: rgba(255,255,255,.06); }
 .ll-stage-pin:focus-visible { outline: none; }
-.ll-stage-pin:focus-visible::after { border: 2px solid var(--ll-accent); background: rgba(255,180,74,.12); }
+.ll-stage-pin:focus-visible::after { border: 2px solid var(--ll-accent); background: rgba(230,243,156,.12); }
 .ll-stage-pin.is-drag { cursor: grabbing; }
 .ll-stage-pin.is-drag::after { border: 2px solid var(--ll-accent); }
 `;
 
 const WARM_WHITE = '#FFD9A0';
-const LABEL_FONT = '500 11px "DM Sans", system-ui, sans-serif';
+const LABEL_FONT = '500 11px -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif';
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 // ---------------------------------------------------------------- helpers
@@ -121,14 +121,14 @@ export function createStage(root, ctx, opts = {}) {
   // ------------------------------------------------------------ background
   function paintRoom(c, w, hgt) {
     const wall = c.createLinearGradient(0, 0, 0, hgt);
-    wall.addColorStop(0, '#171923');
-    wall.addColorStop(1, '#10121A');
+    wall.addColorStop(0, '#18161D');
+    wall.addColorStop(1, '#0F0E13');
     c.fillStyle = wall;
     c.fillRect(0, 0, w, hgt);
     const floorY = Math.round(hgt * 0.7);
     const floor = c.createLinearGradient(0, floorY, 0, hgt);
-    floor.addColorStop(0, '#0C0D13');
-    floor.addColorStop(1, '#08090D');
+    floor.addColorStop(0, '#131218');
+    floor.addColorStop(1, '#070709');
     c.fillStyle = floor;
     c.fillRect(0, floorY, w, hgt - floorY);
     c.fillStyle = 'rgba(255,255,255,0.07)';
@@ -227,11 +227,11 @@ export function createStage(root, ctx, opts = {}) {
       ly = hit.y + hit.h + 2 + hh > cssH ? Math.max(3, hit.y - hh - 2) : hit.y + hit.h + 2;
     }
     placed.push({ x: lx, y: ly, w, h: hh });
-    c.fillStyle = 'rgba(8,9,13,0.72)';
+    c.fillStyle = 'rgba(10,10,12,0.62)';
     c.beginPath();
     if (c.roundRect) c.roundRect(lx, ly, w, hh, 6); else c.rect(lx, ly, w, hh);
     c.fill();
-    c.fillStyle = '#EEECF3';
+    c.fillStyle = '#F5F5F7';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(text, lx + w / 2, ly + hh / 2 + 0.5);
@@ -285,7 +285,7 @@ export function createStage(root, ctx, opts = {}) {
         g.fill();
       }
       if (drag && drag.id === it.f.id) {
-        g.strokeStyle = 'rgba(255,180,74,0.9)';
+        g.strokeStyle = 'rgba(230,243,156,0.9)';
         g.lineWidth = 2;
         g.beginPath();
         g.arc(it.x, it.y, 13, 0, Math.PI * 2);

@@ -9,7 +9,7 @@ export const meta = { id: 'rehearse', title: 'Rehearse' };
 
 export const styles = `
 .ll-rehearse { max-width: 1100px; }
-.ll-rehearse-head { margin-bottom: 20px; display: flex; flex-direction: column; gap: 6px; }
+.ll-rehearse-head { margin-bottom: 24px; display: flex; flex-direction: column; gap: 0; }
 .ll-rehearse-head p { max-width: 62ch; }
 .ll-rehearse-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); align-items: start; }
 .ll-rehearse-wide { grid-column: 1 / -1; }
@@ -24,9 +24,9 @@ export const styles = `
 .ll-rehearse-chart { position: relative; width: 100%; height: 190px; }
 .ll-rehearse-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .ll-rehearse-warns { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.ll-rehearse-warns li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border: 1px solid rgba(255,198,74,.35); background: rgba(255,198,74,.06); border-radius: 10px; }
+.ll-rehearse-warns li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 9px 12px; border: none; background: rgba(255,198,74,.1); border-radius: 10px; }
 .ll-rehearse-warns li > .ll-icon { color: var(--ll-warn); }
-.ll-rehearse-warns li.is-error { border-color: rgba(255,139,115,.45); background: rgba(255,139,115,.07); }
+.ll-rehearse-warns li.is-error { background: rgba(255,159,143,.1); }
 .ll-rehearse-warns li.is-error > .ll-icon { color: var(--ll-bad); }
 .ll-rehearse-warns .ll-rehearse-msg { flex: 1 1 200px; min-width: 0; font-size: 14px; }
 .ll-rehearse-lights { display: flex; flex-direction: column; gap: 10px; }
@@ -125,8 +125,8 @@ export function mount(root, ctx) {
   const page = h('div', { class: 'll-page ll-rehearse' });
   root.appendChild(page);
   page.appendChild(h('div', { class: 'll-rehearse-head' },
-    h('h1', { class: 'll-h1' }, "Rehearse until it's tight"),
-    h('p', { class: 'll-muted' }, 'Limelight shifts every cue to match your real speaker and your real lights.')));
+    h('h1', { class: 'll-h1' }, 'Rehearse'),
+    h('p', { class: 'll-lead' }, 'Limelight lines every cue up with your real speaker and your real lights.')));
   const grid = h('div', { class: 'll-rehearse-grid' });
   page.appendChild(grid);
 
@@ -281,8 +281,8 @@ export function mount(root, ctx) {
     g.font = '11px "DM Mono", ui-monospace, monospace';
     g.textBaseline = 'middle';
     // grid lines and y labels
-    g.strokeStyle = '#232634';
-    g.fillStyle = '#9290A3';
+    g.strokeStyle = '#2C2C30';
+    g.fillStyle = '#8E8E93';
     g.lineWidth = 1;
     g.textAlign = 'right';
     const stepY = yMax > 30 ? 10 : 5;
@@ -300,12 +300,12 @@ export function mount(root, ctx) {
       for (let i = 0; i < n; i++) {
         const v = per[i];
         if (!v) continue;
-        g.fillStyle = v >= 8 ? '#FFC64A' : '#7C86B8';
+        g.fillStyle = v >= 8 ? '#E6F39C' : '#6E6E73';
         const top = y(v);
         g.fillRect(L + i * bw, top, Math.max(1, bw - (bw > 3 ? 1 : 0)), T + ph - top);
       }
       // x labels
-      g.fillStyle = '#9290A3';
+      g.fillStyle = '#8E8E93';
       g.textAlign = 'center';
       g.textBaseline = 'alphabetic';
       const every = [5, 10, 15, 30, 60, 120, 300].find((s) => (s / n) * pw >= 54) || 300;
@@ -316,14 +316,14 @@ export function mount(root, ctx) {
     }
     // limit line
     g.setLineDash([6, 4]);
-    g.strokeStyle = '#FF8B73';
+    g.strokeStyle = '#FF9F8F';
     g.lineWidth = 1.5;
     g.beginPath();
     g.moveTo(L, y(10));
     g.lineTo(L + pw, y(10));
     g.stroke();
     g.setLineDash([]);
-    g.fillStyle = '#FF8B73';
+    g.fillStyle = '#FF9F8F';
     g.textAlign = 'right';
     g.textBaseline = 'alphabetic';
     g.font = '12px "DM Sans", system-ui, sans-serif';
@@ -332,7 +332,7 @@ export function mount(root, ctx) {
     const st = store.get();
     if (n && engineForThisShow() && (st.engine.state === 'running' || st.engine.state === 'jumping')) {
       const x = L + (Math.min(liveTime(), n) / n) * pw;
-      g.strokeStyle = '#EEECF3';
+      g.strokeStyle = '#F5F5F7';
       g.lineWidth = 1.5;
       g.beginPath();
       g.moveTo(x, T - 4);
@@ -370,7 +370,7 @@ export function mount(root, ctx) {
       healthSummary.appendChild(h('b', null, `${hl.peak} ${hl.peak === 1 ? 'command' : 'commands'}`));
       healthSummary.appendChild(document.createTextNode(` at ${fmtClock(hl.peakAt)}. Your lights can take about 10.`));
     } else {
-      healthSummary.textContent = 'No commands yet. Add clips on the Edit tab.';
+      healthSummary.textContent = 'No commands yet. Add clips on the Timeline.';
     }
     canvas.setAttribute('aria-label', hl.peak > 0
       ? `Commands per second across the show. The busiest second has ${hl.peak} commands at ${fmtClock(hl.peakAt)}.`
@@ -421,7 +421,7 @@ export function mount(root, ctx) {
     leadInputs.clear();
     testButtons.clear();
     if (!show.fixtures.length) {
-      lightsBody.appendChild(h('div', { class: 'll-note' }, icon('info'), 'Add lights on the Stage tab to set their timing.'));
+      lightsBody.appendChild(h('div', { class: 'll-note' }, icon('info'), 'Add lights on the Lights page to set their timing.'));
       return;
     }
     for (const f of show.fixtures) {
@@ -688,12 +688,12 @@ export function mount(root, ctx) {
       if (c.key === 'lights') {
         const s = lightsStatus();
         on = s.ok;
-        if (!s.total) note = 'Add lights on the Stage tab first.';
+        if (!s.total) note = 'Add lights on the Lights page first.';
         else if (!s.ok) note = `Not answering: ${s.bad.slice(0, 4).join(', ')}${s.bad.length > 4 ? ` and ${s.bad.length - 4} more` : ''}`;
         else note = 'Ticks itself when every light is there and awake.';
       } else if (c.key === 'sealed') {
         on = sealed === true;
-        note = sealed === null ? 'Checking.' : 'Ticks itself once the answer is sealed on the Finale tab.';
+        note = sealed === null ? 'Checking.' : 'Ticks itself once the answer is sealed on the Reveal page.';
       } else if (c.key === 'rehearsed') {
         note = 'Ticks itself when a rehearsal reaches the end.';
       }

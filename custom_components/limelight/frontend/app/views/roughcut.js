@@ -1,13 +1,13 @@
-// Rough cut screen: pick a story, preview the draft section by section, then fill the timeline.
+// Draft screen (was Rough cut): pick a story, preview the draft section by section, then fill the timeline.
 
 import { h, icon, clear, swatch } from '../ui.js';
 import * as roughcut from '../../core/roughcut.js';
 import { fmtClock } from '../../core/time.js';
 
-export const meta = { id: 'roughcut', title: 'Rough cut' };
+export const meta = { id: 'roughcut', title: 'Draft' };
 
 export const styles = `
-.ll-rc-lead { margin: 6px 0 20px; max-width: 70ch; }
+.ll-rc-lead { margin: 6px 0 24px; max-width: 70ch; }
 .ll-rc-stack { display: flex; flex-direction: column; gap: 18px; }
 .ll-rc-stories { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
 .ll-rc-story {
@@ -16,8 +16,8 @@ export const styles = `
   background: var(--ll-panel); color: var(--ll-text); border: 1px solid var(--ll-line-strong); border-radius: var(--ll-radius);
   transition: border-color .12s, background .12s;
 }
-.ll-rc-story:hover { border-color: #50546a; background: var(--ll-raised); }
-.ll-rc-story[aria-pressed="true"] { border-color: var(--ll-accent); background: rgba(255,180,74,.09); box-shadow: 0 0 0 1px var(--ll-accent); }
+.ll-rc-story:hover { background: var(--ll-raised); }
+.ll-rc-story[aria-pressed="true"] { background: var(--ll-panel); box-shadow: 0 0 0 2px var(--ll-primary); }
 .ll-rc-story-name { font-family: var(--ll-display); font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 8px; }
 .ll-rc-story-name .ll-icon { color: var(--ll-accent); }
 .ll-rc-story-blurb { font-size: 14px; color: var(--ll-text-2); }
@@ -33,7 +33,7 @@ export const styles = `
 .ll-rc-time { font-size: 14px; color: var(--ll-text-2); }
 .ll-rc-name { font-weight: 700; overflow-wrap: anywhere; }
 .ll-rc-bar { height: 8px; border-radius: 4px; background: var(--ll-bg); border: 1px solid var(--ll-line); overflow: hidden; }
-.ll-rc-bar > span { display: block; height: 100%; background: var(--ll-accent); border-radius: 4px; }
+.ll-rc-bar > span { display: block; height: 100%; background: var(--ll-primary); border-radius: 4px; }
 .ll-rc-sw { display: flex; flex-wrap: wrap; gap: 6px; min-height: 22px; }
 .ll-rc-text { color: var(--ll-text-2); font-size: 14px; }
 .ll-rc-lessons { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
@@ -91,8 +91,8 @@ export function mount(root, ctx) {
   body.appendChild(actionsEl);
 
   page.append(
-    h('h1', { class: 'll-h1' }, 'Start with a rough cut'),
-    h('p', { class: 'll-muted ll-rc-lead' }, 'Pick a story. Limelight drafts the whole show from the shape of your songs, and you edit from there.'),
+    h('h1', { class: 'll-h1' }, 'Draft'),
+    h('p', { class: 'll-lead ll-rc-lead' }, 'Pick a story. Limelight drafts the whole show from your music, and you fine-tune it on the Timeline.'),
     guardHost, body);
 
   function paintStories() {

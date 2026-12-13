@@ -1,23 +1,48 @@
 // Screen: the TV part of the show. Pick the TV (a Chromecast-type player), add videos (stored on
 // Home Assistant like song files), and choose the waiting loop, the intro and the dark screen.
-// The reveal videos are chosen on a Reveal marker in the Edit tab. See SPEC.md 6.9.
+// The reveal videos are chosen on a Reveal marker on the Timeline. See SPEC.md 6.9.
 
 import { h, icon, clear, field, segmented } from '../ui.js';
 import { fmtClock } from '../../core/time.js';
 
-export const meta = { id: 'screen', title: 'Screen' };
+export const meta = { id: 'screen', title: 'TV' };
 
 export const styles = `
-.ll-screen { display: flex; flex-direction: column; gap: 16px; max-width: 860px; }
+.ll-screen { display: flex; flex-direction: column; gap: 26px; }
 .ll-screen .ll-card { display: flex; flex-direction: column; gap: 12px; }
-.ll-screen-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
-.ll-screen-row > .ll-field { flex: 1 1 260px; }
-.ll-screen-videos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.ll-screen-video { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--ll-line); border-radius: 12px; background: var(--ll-raised); }
-.ll-screen-video b { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-.ll-screen-video .ll-mono { color: var(--ll-text-2); font-size: 13px; }
-.ll-screen-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--ll-text-2); }
+.ll-screen-tv { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+.ll-screen-tv > .ll-field { flex: 1 1 320px; }
+.ll-screen-steps4 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.ll-screen-step { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--ll-radius); background: var(--ll-panel); min-width: 0; }
+.ll-screen-when { font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ll-text-3); }
+.ll-screen-thumb { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); color: #636366; }
+.ll-screen-step h3 { font-size: 15px; font-weight: 600; }
+.ll-screen-step .ll-hint { margin-top: -6px; }
+.ll-screen-step .ll-select, .ll-screen-step .ll-seg { background: var(--ll-raised); }
+.ll-screen-step .ll-seg { display: flex; }
+.ll-screen-step .ll-seg-btn { flex: 1 1 0; white-space: normal; }
+.ll-screen-step > .ll-btn { margin-top: auto; }
+.ll-screen-videos { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.ll-screen-video { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ll-screen-video .ll-screen-thumb { color: #F5F5F7; }
+.ll-screen-video b { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ll-screen-vmeta { display: flex; align-items: center; gap: 4px; margin-top: -4px; font-size: 12px; color: var(--ll-text-3); font-variant-numeric: tabular-nums; }
+.ll-screen-vmeta > span { flex: 1; }
+.ll-screen-vmeta .ll-btn { min-height: 30px; width: 30px; }
+.ll-screen-add { aspect-ratio: 16 / 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: 10px; border: 1.5px dashed var(--ll-line-strong); background: transparent; color: var(--ll-text-2); font-size: 13px; cursor: pointer; }
+.ll-screen-add:hover { color: var(--ll-text); border-color: var(--ll-text-3); }
+.ll-screen-add[disabled] { opacity: .5; cursor: progress; }
+.ll-screen-steps { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--ll-text-2); font-size: 13px; }
 `;
+
+const THUMB_DARK = 'linear-gradient(180deg, #121215, #0B0B0C)';
+/** A small TV picture for a video: soft glow, the same every time for the same video. */
+function videoThumb(key) {
+  let n = 0;
+  for (const ch of String(key)) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+  const x = 35 + (n % 30);
+  return `radial-gradient(circle at ${x}% 50%, rgba(245,245,247,.55) 0 6%, rgba(245,245,247,.12) 16%, rgba(245,245,247,0) 34%), linear-gradient(180deg, #17151C, #0B0A0E)`;
+}
 
 /** Length of a video file in seconds, read by the browser, or null. */
 function videoDuration(file) {
@@ -116,8 +141,8 @@ export function mount(root, ctx) {
     const sc = s.screen;
     const states = api.getStates();
     page.appendChild(h('div', null,
-      h('h1', { class: 'll-h1' }, 'Screen'),
-      h('p', { class: 'll-muted' }, 'What the TV shows before, during and after the light show. Videos play on the TV through its built-in Chromecast.')));
+      h('h1', { class: 'll-h1' }, 'TV'),
+      h('p', { class: 'll-lead' }, 'What the TV shows before, during and after the light show. Videos play through its built-in Chromecast.')));
 
     // the TV
     const players = Object.entries(states)
@@ -130,61 +155,61 @@ export function mount(root, ctx) {
     players.map((p) => h('option', { value: p.id }, `${p.name} (${p.id})${p.off ? ', not answering' : ''}`)));
     if (sc.player && !players.some((p) => p.id === sc.player)) tvSel.appendChild(h('option', { value: sc.player }, `${sc.player} (not found)`));
     tvSel.value = sc.player || '';
-    page.appendChild(h('section', { class: 'll-card' },
-      h('h2', { class: 'll-h2' }, 'Your TV'),
-      field('TV', tvSel, 'Pick the TV\'s Chromecast. A TV can show up more than once; the cast one is the one that plays videos.'),
-      h('div', { class: 'll-row' },
-        h('button', { type: 'button', class: 'll-btn', disabled: !sc.player, onClick: () => tv('black', 'The TV is showing black.') }, 'Test: black screen'),
-        h('button', { type: 'button', class: 'll-btn', disabled: !sc.player, onClick: () => tv('off', 'Closed the video on the TV.') }, icon('close', 16), 'Close the video on the TV'))));
+    const section = (title, ...kids) => h('section', { class: 'll-section' },
+      h('div', { class: 'll-section-head' }, h('h2', { class: 'll-section-title' }, title)), ...kids);
+    const wrap = h('div', { class: 'll-screen' });
+    page.appendChild(wrap);
+    wrap.appendChild(section('Your TV', h('div', { class: 'll-card' },
+      h('div', { class: 'll-screen-tv' },
+        field('Plays on', tvSel, 'Pick the TV\'s Chromecast. A TV can show up more than once; the cast one plays videos.'),
+        h('button', { type: 'button', class: 'll-btn', disabled: !sc.player, onClick: () => tv('black', 'The TV is showing black.') }, 'Test with a black screen'),
+        h('button', { type: 'button', class: 'll-btn', disabled: !sc.player, onClick: () => tv('off', 'Closed the video on the TV.') }, icon('close', 16), 'Close the video')))));
+
+    // what the TV shows, in order
+    const step = (when, thumb, title, hint, ...kids) => h('div', { class: 'll-screen-step' },
+      h('span', { class: 'll-screen-when' }, when),
+      thumb,
+      h('h3', null, title),
+      hint ? h('p', { class: 'll-hint' }, hint) : null,
+      ...kids);
+    const thumbOf = (key, iconName) => h('div', { class: 'll-screen-thumb', style: { background: key ? videoThumb(key) : THUMB_DARK } },
+      key ? null : icon(iconName, 22));
+    const waitingSel = videoSelect(sc.waiting, (k) => edit('Choose the waiting screen', (x) => { x.waiting = k; }), 'Nothing');
+    waitingSel.setAttribute('aria-label', 'Waiting screen');
+    const introSel = videoSelect(sc.intro, (k) => edit('Choose the intro', (x) => { x.intro = k; }), 'None, start the song straight away');
+    introSel.setAttribute('aria-label', 'Intro video');
+    const darkSeg = segmented([
+      { value: true, label: 'Dark' },
+      { value: false, label: 'Leave it' },
+    ], !!sc.dark, (v) => edit('Change the TV during the show', (x) => { x.dark = v; }));
+    darkSeg.setAttribute('aria-label', 'The TV during the show');
+    wrap.appendChild(section('What the TV shows', h('div', { class: 'll-screen-steps4' },
+      step('1 · Before the show', thumbOf(sc.waiting, 'tv'), 'Waiting screen', 'Loops until you press Start.',
+        waitingSel,
+        h('button', { type: 'button', class: 'll-btn', disabled: !sc.player || !sc.waiting, onClick: () => tv(sc.waiting, 'The waiting screen is on the TV.') }, icon('play', 15), 'Show it now')),
+      step('2 · When you press Start', thumbOf(sc.intro, 'close'), 'Intro video', 'Plays once with its own sound, then the music starts.',
+        introSel),
+      step('3 · During the show', thumbOf(null, 'moon'), sc.dark ? 'Dark' : 'Left as it is', sc.dark ? 'A black video keeps an OLED fully off.' : 'Whatever is on the TV stays on.',
+        darkSeg),
+      step('4 · The reveal', h('div', { class: 'll-screen-thumb', style: { background: THUMB_DARK, color: 'var(--ll-accent)' } }, icon('lock', 22)), 'Answer video',
+        'Plays the one that matches the sealed answer. Set it on the Timeline, about 3 seconds before the tree.',
+        h('button', { type: 'button', class: 'll-btn', onClick: () => ctx.navigate('studio') }, 'Go to the Timeline')))));
 
     // videos
     const list = h('ul', { class: 'll-screen-videos' });
     for (const v of sc.videos) {
       list.appendChild(h('li', { class: 'll-screen-video' },
-        icon('image', 18), h('b', null, v.label),
-        h('span', { class: 'll-mono' }, Number.isFinite(v.duration) ? fmtClock(v.duration) : ''),
-        h('button', { type: 'button', class: 'll-btn', disabled: !sc.player, onClick: () => tv(v.key, `Playing "${v.label}" on the TV.`) }, icon('play', 16), 'Play on the TV'),
-        h('button', { type: 'button', class: 'll-btn ll-btn--icon ll-btn--danger', title: 'Remove', attrs: { 'aria-label': `Remove ${v.label}` }, onClick: () => removeVideo(v) }, icon('trash', 16))));
+        h('div', { class: 'll-screen-thumb', style: { background: videoThumb(v.key) } }),
+        h('b', { title: v.label }, v.label),
+        h('div', { class: 'll-screen-vmeta' },
+          h('span', null, Number.isFinite(v.duration) ? fmtClock(v.duration) : ''),
+          h('button', { type: 'button', class: 'll-btn ll-btn--ghost ll-btn--icon', disabled: !sc.player, title: 'Play on the TV', attrs: { 'aria-label': `Play ${v.label} on the TV` }, onClick: () => tv(v.key, `Playing "${v.label}" on the TV.`) }, icon('play', 15)),
+          h('button', { type: 'button', class: 'll-btn ll-btn--ghost ll-btn--icon ll-btn--danger', title: 'Remove', attrs: { 'aria-label': `Remove ${v.label}` }, onClick: () => removeVideo(v) }, icon('trash', 15)))));
     }
-    if (!sc.videos.length) list.appendChild(h('li', { class: 'll-muted' }, 'No videos yet.'));
-    page.appendChild(h('section', { class: 'll-card' },
-      h('h2', { class: 'll-h2' }, 'Videos'),
-      h('p', { class: 'll-hint', style: 'margin:0' }, 'MP4 files play best. They are stored on Home Assistant, up to 300 MB each.'),
-      list,
-      h('div', null, h('button', { type: 'button', class: 'll-btn', disabled: !!uploading, onClick: () => fileIn.click() },
-        icon('upload', 16), uploading ? `Adding ${uploading}...` : 'Add a video'))));
-
-    // before, start, during
-    page.appendChild(h('section', { class: 'll-card' },
-      h('h2', { class: 'll-h2' }, 'Before the show'),
-      h('div', { class: 'll-screen-row' },
-        field('Waiting screen', videoSelect(sc.waiting, (k) => edit('Choose the waiting screen', (x) => { x.waiting = k; }), 'Nothing'),
-          'Loops on the TV until you press Start. The Remote page has a button for it too.'),
-        h('button', {
-          type: 'button', class: 'll-btn', disabled: !sc.player || !sc.waiting,
-          onClick: () => tv(sc.waiting, 'The waiting screen is on the TV.'),
-        }, icon('play', 16), 'Show it now'))));
-    page.appendChild(h('section', { class: 'll-card' },
-      h('h2', { class: 'll-h2' }, 'When you press Start'),
-      field('Intro video', videoSelect(sc.intro, (k) => edit('Choose the intro', (x) => { x.intro = k; }), 'None, start the song straight away'),
-        'Plays once with its own sound (through the TV\'s speaker), then the song and lights begin. Starting from later in the show skips it.')));
-    page.appendChild(h('section', { class: 'll-card' },
-      h('h2', { class: 'll-h2' }, 'During the show'),
-      field('The TV', segmented([
-        { value: true, label: 'Dark' },
-        { value: false, label: 'Leave it as it is' },
-      ], !!sc.dark, (v) => edit('Change the TV during the show', (x) => { x.dark = v; })),
-      'Dark plays a black video, which keeps an OLED screen fully off while the lights play.')));
-
-    // the reveal
-    page.appendChild(h('section', { class: 'll-card' },
-      h('h2', { class: 'll-h2' }, 'The reveal'),
-      h('ol', { class: 'll-screen-steps' },
-        h('li', null, 'Add your answer videos above, for example "It\'s a girl" and "It\'s a boy".'),
-        h('li', null, 'On the Edit tab, double-click the Home Assistant row, choose Reveal, and pick the right video for each answer.'),
-        h('li', null, 'Place it about 3 seconds before the tree reveal: the TV takes a moment to start a video.')),
-      h('p', { class: 'll-hint', style: 'margin:0' }, 'The TV only gets the answer when the reveal plays, the same as the lights. The answer video keeps looping until you close it.'),
-      h('div', null, h('button', { type: 'button', class: 'll-btn', onClick: () => ctx.navigate('studio') }, 'Go to the Edit tab'))));
+    list.appendChild(h('li', null, h('button', { type: 'button', class: 'll-screen-add', disabled: !!uploading, onClick: () => fileIn.click() },
+      icon(uploading ? 'upload' : 'plus', 18), uploading ? `Adding ${uploading}...` : 'Add a video')));
+    wrap.appendChild(section('Videos', list,
+      h('p', { class: 'll-footnote' }, 'MP4 files play best. Up to 300 MB each, kept on Home Assistant. The TV only gets the answer when the reveal plays, and the answer video keeps looping until you close it.')));
   }
 
   const unsub = store.subscribe(() => render(), ['show']);

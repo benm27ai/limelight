@@ -1,5 +1,5 @@
 // The timeline: a video-editor-style editor with one row per light or group and one block (clip) per
-// thing that light does. Embedded by the Edit screen (studio.js). See SPEC.md section 6.7.
+// thing that light does. Embedded by the Timeline screen (studio.js). See SPEC.md section 6.7.
 //
 // Layout: one scroller holds a sticky header (songs, sections, sound wave, ruler) and the lanes. Every row
 // has a sticky label cell on the left and a content cell that is `show length * zoom` px wide. The wave,
@@ -14,7 +14,7 @@ import { markerName } from '../../core/markers.js';
 const LOOK_TYPE = 'application/x-limelight-look';
 const MIN_DUR = 0.25;
 const EPS = 1e-6;
-const LANE_BG = '#12141C';
+const LANE_BG = '#1C1C1F';
 const TAIL = 32; // px of empty space after the end of the show
 const WAVE_H = 38;
 const RULER_H = 24;
@@ -23,121 +23,117 @@ const DRAG_PX = 4;
 export const styles = `
 .ll-tl { --ll-tl-label: 170px; --ll-tl-lane: 46px; --ll-tl-w: 0px; --ll-tl-vw: 100%;
   position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%;
-  background: var(--ll-panel); border: 1px solid var(--ll-line); border-radius: var(--ll-radius);
+  background: transparent; border: none; border-radius: 0;
   overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .ll-tl.is-narrow { --ll-tl-label: 104px; --ll-tl-lane: 54px; }
-.ll-tl:focus-visible { outline: 2px solid var(--ll-accent); outline-offset: -2px; }
+.ll-tl:focus-visible { outline: 1px solid rgba(255,255,255,.14); outline-offset: -1px; border-radius: 12px; }
 .ll-tl-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; overscroll-behavior: contain; }
 .ll-tl-inner { position: relative; width: calc(var(--ll-tl-label) + var(--ll-tl-w)); min-width: 100%; }
 
-.ll-tl-head { position: sticky; top: 0; z-index: 6; background: var(--ll-bg); border-bottom: 1px solid var(--ll-line-strong); }
+.ll-tl-head { position: sticky; top: 0; z-index: 6; background: var(--ll-bg); }
 .ll-tl-row { display: flex; position: relative; }
-.ll-tl-label { flex: none; position: sticky; left: 0; z-index: 4; width: var(--ll-tl-label); background: var(--ll-panel);
-  border-right: 1px solid var(--ll-line-strong); }
-.ll-tl-label--head { display: flex; align-items: center; padding: 0 10px; font-size: 11px; font-weight: 500; letter-spacing: .02em; color: var(--ll-text-3); background: var(--ll-panel); }
+.ll-tl-label { flex: none; position: sticky; left: 0; z-index: 4; width: var(--ll-tl-label); background: var(--ll-bg); }
+.ll-tl-label--head { display: flex; align-items: center; padding: 0 10px 0 4px; font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ll-text-3); background: var(--ll-bg); }
 .ll-tl-cell { flex: none; position: relative; width: var(--ll-tl-w); }
-.ll-tl-row--songs { height: 22px; }
+.ll-tl-row--songs { height: 24px; }
 .ll-tl-row--sections { height: 22px; }
-.ll-tl-row--wave { height: ${WAVE_H}px; }
+.ll-tl-row--wave { height: ${WAVE_H + 6}px; padding: 3px 0; }
 .ll-tl-row--ruler { height: ${RULER_H}px; }
 .ll-tl-songs, .ll-tl-sections { overflow: hidden; }
-.ll-tl-wave { cursor: pointer; background: #0F1117; }
+.ll-tl-wave { cursor: pointer; background: rgba(255,255,255,.035); border-radius: 11px; }
 .ll-tl-ruler { cursor: ew-resize; touch-action: none; background: var(--ll-bg); }
 .ll-tl-cv { position: sticky; left: var(--ll-tl-label); display: block; pointer-events: none; }
 .ll-tl-cv--wave1 { margin-bottom: -${WAVE_H}px; }
 .ll-tl-song, .ll-tl-sec { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px;
-  overflow: hidden; white-space: nowrap; font-size: 11.5px; border-left: 1px solid rgba(255,255,255,.06); }
-.ll-tl-song { background: #1C1F2A; color: var(--ll-text); font-weight: 600; }
-.ll-tl-song span:last-child { color: var(--ll-text-3); font-family: var(--ll-mono); font-weight: 400; font-size: 11px; }
-.ll-tl-sec { color: var(--ll-text-2); cursor: pointer; }
-.ll-tl-sec:nth-child(odd) { background: #181B26; }
-.ll-tl-sec:nth-child(even) { background: #1F2331; }
-.ll-tl-sec b { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  overflow: hidden; white-space: nowrap; font-size: 11.5px; }
+.ll-tl-song { top: 2px; bottom: 2px; background: var(--ll-panel); border-radius: 7px; color: var(--ll-text); font-weight: 600; box-shadow: inset 1px 0 0 var(--ll-bg); }
+.ll-tl-song span:last-child { color: var(--ll-text-3); font-variant-numeric: tabular-nums; font-weight: 400; font-size: 11px; }
+.ll-tl-sec { color: var(--ll-text-3); cursor: pointer; border-left: 1px solid var(--ll-line-strong); padding: 0 7px;
+  font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.ll-tl-sec:hover { color: var(--ll-text); }
+.ll-tl-sec b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .ll-tl-jumps { position: absolute; top: 0; bottom: 0; left: var(--ll-tl-label); right: 0; pointer-events: none; z-index: 2; }
 .ll-tl-head > .ll-tl-jumps { z-index: 1; }
-.ll-tl-jump { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255,180,74,.9); }
-.ll-tl-line { position: absolute; top: 0; bottom: 0; left: var(--ll-tl-label); width: 2px; margin-left: -1px; background: var(--ll-accent);
-  box-shadow: 0 0 8px rgba(255,180,74,.55); pointer-events: none; z-index: 3; will-change: transform; }
+.ll-tl-jump { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(230,243,156,.75); }
+.ll-tl-line { position: absolute; top: 0; bottom: 0; left: var(--ll-tl-label); width: 2px; margin-left: -1px; background: #F5F5F7;
+  pointer-events: none; z-index: 3; will-change: transform; }
 .ll-tl-flag { position: absolute; top: 3px; left: 0; z-index: 2; pointer-events: none; will-change: transform; }
-.ll-tl-flagtxt { display: block; transform: translateX(-50%); padding: 1px 6px; border-radius: 5px; background: var(--ll-accent);
-  color: var(--ll-on-accent); font-family: var(--ll-mono); font-size: 10.5px; font-weight: 500; line-height: 16px; white-space: nowrap; }
+.ll-tl-flagtxt { display: block; transform: translateX(-50%); padding: 1px 7px; border-radius: 6px; background: #F5F5F7;
+  color: #0B0B0C; font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 16px; white-space: nowrap; }
 
 .ll-tl-lanes { position: relative; }
 .ll-tl-rows { position: relative; }
 .ll-tl-grid { position: sticky; left: var(--ll-tl-label); display: block; pointer-events: none; z-index: 0; }
-.ll-tl-lane { height: var(--ll-tl-lane); border-bottom: 1px solid var(--ll-line); }
-.ll-tl-lane .ll-tl-label { display: flex; align-items: center; gap: 2px; padding: 0 4px 0 10px; background: var(--ll-panel); }
+.ll-tl-lane { height: var(--ll-tl-lane); }
+.ll-tl-lane .ll-tl-label { display: flex; align-items: center; gap: 2px; padding: 0 2px 0 4px; background: var(--ll-bg); }
 .ll-tl-lbltext { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
-.ll-tl-lblname { font-size: 13px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ll-tl-lblsub { font-size: 11.5px; line-height: 1.2; color: var(--ll-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ll-tl-lblname { font-size: 13px; font-weight: 500; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ll-tl-lblsub { font-size: 11px; line-height: 1.2; color: var(--ll-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ll-tl.is-narrow .ll-tl-lblsub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 10.5px; }
 .ll-tl.is-narrow .ll-tl-lblname { font-size: 12.5px; }
-.ll-tl-lblsub--fast { color: var(--ll-ok); }
-.ll-tl-lblsub--steady { color: var(--ll-text); }
+.ll-tl-lblsub--fast { color: var(--ll-text-3); }
+.ll-tl-lblsub--steady { color: var(--ll-text-3); }
 .ll-tl-lblsub--slow { color: var(--ll-warn); }
 .ll-tl-lblsub--missing { color: var(--ll-bad); }
-.ll-tl-menubtn { flex: none; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px;
-  background: transparent; color: var(--ll-text-2); cursor: pointer; }
-.ll-tl.is-narrow .ll-tl-menubtn { width: 28px; }
-.ll-tl-menubtn:hover { background: var(--ll-raised); color: var(--ll-text); }
+.ll-tl-menubtn { flex: none; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ll-text-3); cursor: pointer; }
+.ll-tl.is-narrow .ll-tl-menubtn { width: 26px; }
+.ll-tl-menubtn:hover { background: var(--ll-panel); color: var(--ll-text); }
 .ll-tl-content { flex: none; position: relative; width: var(--ll-tl-w); touch-action: pan-x pan-y; }
-.ll-tl-lane:nth-child(even) .ll-tl-content { background: rgba(255,255,255,.014); }
-.ll-tl-lane.is-drop .ll-tl-content { background: rgba(255,180,74,.09); }
+.ll-tl-content::before { content: ''; position: absolute; left: 0; right: 0; top: 3px; bottom: 3px; border-radius: 11px; background: rgba(255,255,255,.035); pointer-events: none; }
+.ll-tl-lane.is-drop .ll-tl-content::before { background: rgba(230,243,156,.1); box-shadow: inset 0 0 0 1px rgba(230,243,156,.45); }
 
-.ll-tl-clip { position: absolute; top: 5px; height: calc(var(--ll-tl-lane) - 10px); border-radius: var(--ll-radius-clip, 7px); overflow: hidden;
-  cursor: grab; touch-action: none; display: flex; align-items: center; padding: 0 8px; font-size: 12px; font-weight: 600;
-  white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); z-index: 1; }
-.ll-tl-clip.is-sel { outline: 2px solid var(--ll-accent); outline-offset: 0; z-index: 2; }
-.ll-tl-clip.is-over { outline: 2px dashed var(--ll-accent); outline-offset: 1px; }
-.ll-tl-clip.is-dragging { z-index: 20; opacity: .93; cursor: grabbing; box-shadow: 0 6px 18px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.2); }
+.ll-tl-clip { position: absolute; top: 7px; height: calc(var(--ll-tl-lane) - 14px); border-radius: var(--ll-radius-clip, 9px); overflow: hidden;
+  cursor: grab; touch-action: none; display: flex; align-items: center; gap: 6px; padding: 0 9px; font-size: 12px; font-weight: 600;
+  white-space: nowrap; box-shadow: none; z-index: 1; }
+.ll-tl-clip > .ll-icon { flex: none; pointer-events: none; opacity: .85; }
+.ll-tl-clip.is-sel { box-shadow: 0 0 0 2px var(--ll-bg), 0 0 0 4px #F5F5F7; z-index: 2; }
+.ll-tl-clip.is-over { box-shadow: 0 0 0 2px var(--ll-bg), 0 0 0 4px var(--ll-accent); }
+.ll-tl-clip.is-dragging { z-index: 20; opacity: .93; cursor: grabbing; box-shadow: 0 8px 22px rgba(0,0,0,.6); }
 .ll-tl-clip--blackout { box-shadow: inset 0 0 0 1px var(--ll-line-strong); }
-.ll-tl-clip--reveal { box-shadow: none; border: 1.5px dashed #B79BFF; }
-.ll-tl-clip.has-fadeout { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--ll-fade, 14px)), rgba(0,0,0,.25)); mask-image: linear-gradient(90deg, #000 calc(100% - var(--ll-fade, 14px)), rgba(0,0,0,.25)); }
+.ll-tl-clip--blackout.is-sel { box-shadow: 0 0 0 2px var(--ll-bg), 0 0 0 4px #F5F5F7; }
+.ll-tl-clip.has-fadeout { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--ll-fade, 14px)), rgba(0,0,0,.3)); mask-image: linear-gradient(90deg, #000 calc(100% - var(--ll-fade, 14px)), rgba(0,0,0,.3)); }
 .ll-tl-clip--blackout.has-fadeout { -webkit-mask-image: none; mask-image: none; }
-.ll-tl-fadein { position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none; background: linear-gradient(90deg, rgba(238,236,243,.38), rgba(238,236,243,0)); }
-.ll-tl-cliptext { min-width: 0; overflow: hidden; text-overflow: ellipsis; pointer-events: none; border-radius: 4px; }
-.ll-tl-cliptext.is-chip { padding: 1px 6px; background: rgba(13,14,19,.7); color: #EEECF3; }
+.ll-tl-fadein { position: absolute; top: 0; bottom: 0; left: 0; pointer-events: none; background: linear-gradient(90deg, rgba(245,245,247,.38), rgba(245,245,247,0)); }
+.ll-tl-cliptext { min-width: 0; overflow: hidden; text-overflow: ellipsis; pointer-events: none; border-radius: 5px; }
+.ll-tl-cliptext.is-chip { padding: 1px 6px; background: rgba(11,11,12,.6); color: #F5F5F7; }
 .ll-tl-h { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; touch-action: none; z-index: 1; }
 .ll-tl-h--l { left: 0; }
 .ll-tl-h--r { right: 0; }
-.ll-tl-h::after { content: ''; position: absolute; top: 50%; width: 4px; height: 55%; max-height: 22px; transform: translateY(-50%);
-  border-radius: 2px; background: var(--ll-accent); box-shadow: 0 0 0 1px rgba(0,0,0,.55); opacity: 0; }
+.ll-tl-h::after { content: ''; position: absolute; top: 50%; width: 5px; height: 60%; max-height: 22px; transform: translateY(-50%);
+  border-radius: 3px; background: #F5F5F7; box-shadow: 0 0 0 1px rgba(0,0,0,.55); opacity: 0; }
 .ll-tl-h--l::after { left: 2px; }
 .ll-tl-h--r::after { right: 2px; }
 .ll-tl-clip.is-sel .ll-tl-h::after { opacity: 1; }
-@media (hover: hover) { .ll-tl-clip:hover .ll-tl-h::after { opacity: .55; } .ll-tl-clip.is-sel:hover .ll-tl-h::after { opacity: 1; } }
+@media (hover: hover) { .ll-tl-clip:hover .ll-tl-h::after { opacity: .6; } .ll-tl-clip.is-sel:hover .ll-tl-h::after { opacity: 1; } }
 .ll-tl.is-dragging, .ll-tl.is-dragging * { cursor: grabbing !important; }
 
-.ll-tl-add { position: sticky; left: 0; width: var(--ll-tl-vw); padding: 12px 12px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.ll-tl-add { position: sticky; left: 0; width: var(--ll-tl-vw); padding: 12px 4px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .ll-tl-add .ll-btn { min-height: 36px; }
-.ll-tl-hint { font-size: 13px; color: var(--ll-text-3); }
+.ll-tl-hint { font-size: 12.5px; color: var(--ll-text-3); }
 .ll-tl-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 22px 16px; width: 100%;
-  border: 1px dashed var(--ll-line-strong); border-radius: 12px; color: var(--ll-text-2); font-size: 14px; }
+  border: 1.5px dashed var(--ll-line-strong); border-radius: 14px; color: var(--ll-text-2); font-size: 14px; }
 .ll-tl-emptyfull { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; color: var(--ll-text-2); }
 .ll-tl-emptyfull .ll-tl-empty { border: 0; max-width: 460px; padding: 6px; }
-.ll-tl-menu { position: fixed; left: 0; top: 0; z-index: 60; min-width: 190px; max-width: 280px; max-height: 60vh; overflow: auto; padding: 4px;
-  background: var(--ll-raised); border: 1px solid var(--ll-line-strong); border-radius: 10px; box-shadow: 0 12px 34px rgba(0,0,0,.6); }
-.ll-tl-menu button { display: block; width: 100%; min-height: 38px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent;
+.ll-tl-menu { position: fixed; left: 0; top: 0; z-index: 60; min-width: 200px; max-width: 290px; max-height: 60vh; overflow: auto; padding: 5px;
+  background: #2C2C30; border: none; border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.6); }
+.ll-tl-menu button { display: block; width: 100%; min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
   color: var(--ll-text); text-align: left; font-size: 14px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ll-tl-menu button:hover, .ll-tl-menu button:focus-visible { background: #2A2E3E; outline: none; }
+.ll-tl-menu button:hover, .ll-tl-menu button:focus-visible { background: #3A3A3F; outline: none; }
 .ll-tl-menu button[disabled] { opacity: .4; cursor: not-allowed; }
 .ll-tl-menu button.is-danger { color: var(--ll-bad); }
 .ll-tl-menu .ll-tl-menuhead { padding: 6px 12px 2px; font-size: 11.5px; color: var(--ll-text-3); }
 
-.ll-tl-lane--markers { border-bottom: 1px solid var(--ll-line-strong); }
-.ll-tl-lane--markers .ll-tl-label { background: #171A24; }
-.ll-tl-lane--markers .ll-tl-content { background: rgba(95,212,168,.035); }
-.ll-tl-mk { position: absolute; top: 7px; height: calc(var(--ll-tl-lane) - 14px); max-width: 230px; display: flex; align-items: center; gap: 6px;
-  padding: 0 9px 0 7px; border-left: 3px solid var(--ll-ok); border-radius: 0 8px 8px 0; background: #1F2A2A; color: var(--ll-text);
-  font-size: 12px; font-weight: 600; white-space: nowrap; cursor: grab; touch-action: none; z-index: 1;
-  box-shadow: inset 0 0 0 1px rgba(95,212,168,.35); }
+.ll-tl-lane--markers .ll-tl-label { background: var(--ll-bg); }
+.ll-tl-mk { position: absolute; top: 10px; height: calc(var(--ll-tl-lane) - 20px); max-width: 230px; display: flex; align-items: center; gap: 6px;
+  padding: 0 9px 0 8px; border-radius: 7px; background: var(--ll-raised-2); color: var(--ll-text);
+  font-size: 11.5px; font-weight: 500; white-space: nowrap; cursor: grab; touch-action: none; z-index: 1; }
 .ll-tl-mk > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-.ll-tl-mk > .ll-icon { flex: none; color: var(--ll-ok); pointer-events: none; }
-.ll-tl-mk--reveal { border-left-color: var(--ll-sealed); background: #251F36; box-shadow: inset 0 0 0 1px rgba(183,155,255,.45); }
-.ll-tl-mk--reveal > .ll-icon { color: var(--ll-sealed); }
-.ll-tl-mk--empty { opacity: .7; border-left-style: dashed; }
-.ll-tl-mk.is-sel { outline: 2px solid var(--ll-accent); outline-offset: 0; z-index: 2; }
-.ll-tl-mk.is-dragging { z-index: 20; cursor: grabbing; box-shadow: 0 6px 18px rgba(0,0,0,.55); }
+.ll-tl-mk > .ll-icon { flex: none; color: var(--ll-text-2); pointer-events: none; }
+.ll-tl-mk--reveal > .ll-icon { color: var(--ll-accent); }
+.ll-tl-mk--empty { opacity: .65; box-shadow: inset 0 0 0 1px var(--ll-line-strong); background: transparent; }
+.ll-tl-mk.is-sel { box-shadow: 0 0 0 2px var(--ll-bg), 0 0 0 4px #F5F5F7; z-index: 2; }
+.ll-tl-mk.is-dragging { z-index: 20; cursor: grabbing; box-shadow: 0 8px 22px rgba(0,0,0,.6); }
 `;
 
 // ------------------------------------------------------------------ helpers
@@ -164,6 +160,7 @@ function speedText(fx) {
 }
 
 const effectName = (id) => model.EFFECTS.find((e) => e.id === id)?.name ?? id;
+const CLIP_ICONS = { hold: 'hold', fade: 'fade', pulse: 'pulse', twinkle: 'twinkle', chase: 'chase', rainbow: 'rainbow', blackout: 'moon', reveal: 'lock' };
 
 // ---------------------------------------------------------------- component
 
@@ -314,10 +311,10 @@ export function createTimeline(host, ctx) {
       clear(emptyFull);
       emptyFull.appendChild(h('div', { class: 'll-tl-empty' },
         icon('music', 24),
-        h('div', null, 'This show has no song yet. Add a song on the Song tab and the timeline will appear here.'),
-        h('button', { type: 'button', class: 'll-btn', onClick: () => ctx.navigate('song') }, 'Go to the Song tab')));
+        h('div', null, 'This show has no song yet. Add a song on the Music page and the timeline will appear here.'),
+        h('button', { type: 'button', class: 'll-btn', onClick: () => ctx.navigate('song') }, 'Go to Music')));
       if (!show.fixtures.length) {
-        emptyFull.appendChild(h('div', { class: 'll-tl-hint' }, 'You also need lights. Add them on the Stage tab.'));
+        emptyFull.appendChild(h('div', { class: 'll-tl-hint' }, 'You also need lights. Add them on the Lights page.'));
       }
       return;
     }
@@ -349,47 +346,46 @@ export function createTimeline(host, ctx) {
     }
   }
 
+  // Clips are soft solid pills in the light's colour (a little toward white), dimmer when the
+  // light is dimmer. The effect shows as an icon and its name; moving effects keep a faint rhythm.
   function clipLook(clip, show, revealColor) {
     const col = (c) => resolveColor(c, show, revealColor);
-    const c1 = clip.effect === 'reveal' ? revealColor : col(clip.color);
+    const c1 = col(clip.color);
     const c2 = col(clip.color2);
     const b1 = clip.brightness ?? 0.8;
     const b2 = clip.brightness2 ?? 0.15;
     const zoom = st().zoom;
+    const soft = (c, b) => mixHex(LANE_BG, mixHex(c, '#FFFFFF', 0.3), 0.4 + 0.6 * clamp(b ?? 0, 0, 1));
     let bgCss;
     let chip = false;
-    let lum;
-    let text;
+    let base;
     switch (clip.effect) {
       case 'fade': {
-        const a = dimmed(c1, b1);
-        const b = dimmed(c2, b2);
+        const a = soft(c1, b1);
+        const b = soft(c2, b2);
         bgCss = `linear-gradient(90deg, ${a}, ${b})`;
-        lum = (luminance(a) + luminance(b)) / 2;
+        base = luminance(a) > luminance(b) ? a : b;
         break;
       }
       case 'pulse': {
         const loc = model.locate(show, clip.start);
         const beat = loc.segment ? time.beatDur(loc.segment) : 0.5;
-        const period = clamp(beat * (clip.every || 1) * zoom, 6, 80);
-        const on = dimmed(c1, b1);
-        const off = dimmed(c1, b2);
-        bgCss = `repeating-linear-gradient(90deg, ${on} 0px, ${off} ${(period * 0.8).toFixed(1)}px, ${off} ${period.toFixed(1)}px)`;
-        chip = true;
+        const period = clamp(beat * (clip.every || 1) * zoom, 8, 80);
+        base = soft(c1, b1);
+        const off = mixHex(base, soft(c1, b2), 0.3);
+        bgCss = `repeating-linear-gradient(90deg, ${base} 0px, ${base} ${(period * 0.55).toFixed(1)}px, ${off} ${(period * 0.55).toFixed(1)}px, ${off} ${period.toFixed(1)}px)`;
         break;
       }
       case 'twinkle': {
-        const base = mixHex(LANE_BG, c1, 0.14 + 0.2 * clamp(b2, 0, 1));
-        const dot = dimmed(c1, b1);
-        bgCss = `radial-gradient(circle, ${dot} 1.3px, transparent 2px) 0 0 / 9px 9px, radial-gradient(circle, ${dot} 1px, transparent 1.7px) 4px 5px / 13px 11px, ${base}`;
-        chip = true;
+        base = soft(c1, (b1 + b2) / 2 + 0.2);
+        bgCss = `radial-gradient(circle, rgba(255,255,255,.7) 1px, transparent 1.6px) 0 0 / 11px 11px, radial-gradient(circle, rgba(255,255,255,.5) .8px, transparent 1.4px) 5px 6px / 15px 13px, ${base}`;
         break;
       }
       case 'chase': {
-        const a = dimmed(c1, b1);
-        const b = dimmed(c2, b2);
-        bgCss = `repeating-linear-gradient(135deg, ${a} 0 6px, ${b} 6px 12px)`;
-        chip = true;
+        const a = soft(c1, b1);
+        const b = soft(c2, Math.max(b2, 0.5));
+        bgCss = `repeating-linear-gradient(135deg, ${a} 0 12px, ${mixHex(a, b, 0.6)} 12px 24px)`;
+        base = a;
         break;
       }
       case 'rainbow': {
@@ -398,26 +394,21 @@ export function createTimeline(host, ctx) {
         const beat = loc.segment ? time.beatDur(loc.segment) : 0.5;
         const period = clamp(beat * (clip.every || model.RAINBOW_EVERY) * zoom, 24, 4000);
         const h0 = clip.color === model.REVEAL ? 0 : hexHue(clip.color);
-        const stops = [0, 1, 2, 3, 4, 5, 6].map((i) => `${dimmed(hueHex(h0 + i * 60), b1)} ${((period * i) / 6).toFixed(1)}px`);
+        const stops = [0, 1, 2, 3, 4, 5, 6].map((i) => `${soft(hueHex(h0 + i * 60), b1)} ${((period * i) / 6).toFixed(1)}px`);
         bgCss = `repeating-linear-gradient(90deg, ${stops.join(', ')})`;
         chip = true;
         break;
       }
       case 'blackout':
-        bgCss = 'repeating-linear-gradient(45deg, #08090c 0 4px, #1c1e29 4px 8px)';
-        chip = true;
-        break;
+        return { bgCss: '#0B0B0C', chip: false, text: '#8E8E93' };
       case 'reveal':
-        bgCss = 'repeating-linear-gradient(45deg, #B79BFF 0 6px, #8E70E8 6px 12px)';
-        chip = true;
-        break;
-      default: {
-        const a = dimmed(c1, b1);
-        bgCss = a;
-        lum = luminance(a);
-      }
+        // never coloured: the timeline does not know the answer
+        return { bgCss: '#F5F5F7', chip: false, text: '#111114' };
+      default:
+        base = soft(c1, b1);
+        bgCss = base;
     }
-    if (!chip) text = lum > 0.35 ? '#14110A' : '#EEECF3';
+    const text = chip ? null : luminance(base) > 0.3 ? '#111114' : '#F5F5F7';
     return { bgCss, chip, text };
   }
 
@@ -438,10 +429,11 @@ export function createTimeline(host, ctx) {
       class: `ll-tl-clip ll-tl-clip--${clip.effect}${fadeSecs > 0 ? ' has-fadeout' : ''}`, role: 'button', tabindex: -1, dataset: { id: clip.id },
       title: `${name}: ${time.fmtTime(clip.start)} to ${time.fmtTime(clip.start + clip.dur)}`,
       attrs: { 'aria-label': `${name}, ${time.fmtTime(clip.start)} to ${time.fmtTime(clip.start + clip.dur)}`, 'aria-pressed': 'false' },
-      style: { left: `${clip.start * zoom}px`, width: `${w}px`, background: look.bgCss, color: look.text || '#EEECF3', '--ll-fade': `${Math.min(fadePx, w * 0.6).toFixed(1)}px` },
+      style: { left: `${clip.start * zoom}px`, width: `${w}px`, background: look.bgCss, color: look.text || '#F5F5F7', '--ll-fade': `${Math.min(fadePx, w * 0.6).toFixed(1)}px` },
     },
     fadeSecs > 0 && clip.effect === 'blackout' ? h('span', { class: 'll-tl-fadein', style: { width: `${fadePx.toFixed(1)}px` } }) : null,
     h('span', { class: 'll-tl-h ll-tl-h--l', dataset: { edge: 'l' }, style: { width: `${hw}px` } }),
+    showText && w >= name.length * 6.8 + 46 ? icon(CLIP_ICONS[clip.effect] || 'hold', 13) : null,
     showText ? h('span', { class: `ll-tl-cliptext${look.chip ? ' is-chip' : ''}` }, name) : null,
     h('span', { class: 'll-tl-h ll-tl-h--r', dataset: { edge: 'r' }, style: { width: `${hw}px` } }));
     return el;
@@ -530,8 +522,8 @@ export function createTimeline(host, ctx) {
     if (!show.fixtures.length) {
       addArea.appendChild(h('div', { class: 'll-tl-empty' },
         icon('bolt', 22),
-        h('div', null, 'No lights yet. Add your lights on the Stage tab, then come back to give each one something to do.'),
-        h('button', { type: 'button', class: 'll-btn', onClick: () => ctx.navigate('lights') }, 'Go to the Stage tab')));
+        h('div', null, 'No lights yet. Add your lights on the Lights page, then come back to give each one something to do.'),
+        h('button', { type: 'button', class: 'll-btn', onClick: () => ctx.navigate('lights') }, 'Go to Lights')));
       return;
     }
     const free = freeTargets(show);
@@ -602,8 +594,8 @@ export function createTimeline(host, ctx) {
     const starts = model.segmentStarts(show);
     const gd = sizeCanvas(waveDim, cw, WAVE_H);
     const gb = sizeCanvas(waveBright, cw, WAVE_H);
-    gd.fillStyle = 'rgba(160,160,190,.42)';
-    gb.fillStyle = '#FFC570';
+    gd.fillStyle = '#48484D';
+    gb.fillStyle = '#C7C7CC';
     const BAR = 3;
     show.segments.forEach((seg, i) => {
       const d = model.segmentDur(seg);
@@ -615,7 +607,7 @@ export function createTimeline(host, ctx) {
       if (!peaks.length) {
         for (const g of [gd, gb]) {
           g.save();
-          g.strokeStyle = g === gd ? 'rgba(160,160,190,.45)' : 'rgba(255,197,112,.8)';
+          g.strokeStyle = g === gd ? 'rgba(142,142,147,.5)' : 'rgba(199,199,204,.85)';
           g.lineWidth = 1;
           g.setLineDash([4, 4]);
           g.beginPath();
@@ -657,9 +649,9 @@ export function createTimeline(host, ctx) {
     const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300];
     const step = steps.find((s) => s * zoom >= 70) || 600;
     const minor = step >= 5 ? (step % 5 === 0 ? step / 5 : step / 3) : step / 2;
-    g.strokeStyle = 'rgba(180,178,194,.5)';
-    g.fillStyle = '#9290A3';
-    g.font = '10.5px "DM Mono", ui-monospace, monospace';
+    g.strokeStyle = 'rgba(142,142,147,.45)';
+    g.fillStyle = '#8E8E93';
+    g.font = '500 10.5px -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif';
     g.textBaseline = 'middle';
     g.lineWidth = 1;
     const total = model.showDuration(show);
@@ -709,7 +701,7 @@ export function createTimeline(host, ctx) {
       g.lineWidth = 1;
       for (const kind of ['beat', 'bar']) {
         if (kind === 'beat' && zoom < 20) continue;
-        g.strokeStyle = kind === 'bar' ? 'rgba(238,236,243,.11)' : 'rgba(238,236,243,.045)';
+        g.strokeStyle = kind === 'bar' ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.03)';
         g.beginPath();
         for (const l of lines) {
           if (l.kind !== kind) continue;

@@ -69,13 +69,13 @@ test('a reveal marker with TV videos compiles to a pick of limelight.screen call
 test('warnings: no TV picked, the TV missing, or a video removed', () => {
   const show = baseShow();
   show.markers = [newMarker({ id: 'm', t: 5, run: { video: KEY } })];
-  assert.match(markerWarnings(show, {}).map((w) => w.message).join(' | '), /Pick your TV on the Screen tab first/);
+  assert.match(markerWarnings(show, {}).map((w) => w.message).join(' | '), /Pick your TV on the TV page first/);
 
   const withTv = showWithTv();
   withTv.markers = [newMarker({ id: 'm', t: 5, run: { video: 'gone' + KEY } })];
   const msgs = markerWarnings(withTv, {}).map((w) => w.message).join(' | ');
   assert.match(msgs, /nothing called media_player\.tv_cast/);
-  assert.match(msgs, /no longer on the Screen tab/);
+  assert.match(msgs, /no longer on the TV page/);
 
   withTv.markers = [newMarker({ id: 'm', t: 5, run: { video: KEY } })];
   assert.deepEqual(markerWarnings(withTv, { [TV]: { state: 'off', attributes: {} } }), []);

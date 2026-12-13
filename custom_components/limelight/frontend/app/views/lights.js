@@ -5,29 +5,29 @@ import { h, icon, clear, field } from '../ui.js';
 import { SPEEDS, FIXTURE_KINDS, newFixture, newGroup, entitiesOf, showEntities } from '../../core/model.js';
 import { createStage, styles as stageStyles } from './stage.js';
 
-export const meta = { id: 'lights', title: 'Stage' };
+export const meta = { id: 'lights', title: 'Lights' };
 
 export const styles = `${stageStyles}
 .ll-lights-page { max-width: 1280px; }
-.ll-lights-head { margin-bottom: 18px; display: flex; flex-direction: column; gap: 6px; }
+.ll-lights-head { margin-bottom: 24px; display: flex; flex-direction: column; gap: 0; }
 .ll-lights-cols { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 480px; align-items: start; margin-bottom: 16px; }
 @container llapp (max-width: 960px) { .ll-lights-cols { grid-template-columns: minmax(0, 1fr); } }
 .ll-lights-below { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; }
 .ll-lights-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .ll-lights-stagecard { display: flex; flex-direction: column; gap: 12px; }
-.ll-lights-stagecard.is-placing .ll-stage { border-color: var(--ll-accent); box-shadow: 0 0 0 3px rgba(255,180,74,.25); }
+.ll-lights-stagecard.is-placing .ll-stage { box-shadow: 0 0 0 2px var(--ll-accent); }
 .ll-lights-photobtns { display: flex; flex-wrap: wrap; gap: 8px; }
 .ll-lights-stagewrap { position: relative; }
-.ll-lights-placingnote { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 2; pointer-events: none; background: rgba(21,23,31,.92); border-color: var(--ll-accent); color: var(--ll-text); }
+.ll-lights-placingnote { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 2; pointer-events: none; background: rgba(18,18,20,.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: inset 0 0 0 1px var(--ll-accent); color: var(--ll-text); }
 .ll-lights-placingnote > .ll-icon { color: var(--ll-accent); }
 .ll-lights-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 .ll-lights-list { display: flex; flex-direction: column; }
 .ll-lights-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--ll-line); }
 .ll-lights-row:first-child { border-top: 0; padding-top: 2px; }
-.ll-lights-row.is-placing { background: rgba(255,180,74,.05); margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; }
+.ll-lights-row.is-placing { background: rgba(230,243,156,.06); margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 10px; }
 .ll-lights-top { display: flex; align-items: flex-start; gap: 10px; }
-.ll-lights-dot { flex: none; width: 28px; height: 28px; margin-top: 2px; border-radius: 50%; background: var(--ll-accent); color: var(--ll-on-accent);
+.ll-lights-dot { flex: none; width: 28px; height: 28px; margin-top: 2px; border-radius: 50%; background: var(--ll-raised); color: var(--ll-text);
   display: inline-flex; align-items: center; justify-content: center; font-family: var(--ll-mono); font-weight: 500; font-size: 13px; }
 .ll-lights-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .ll-lights-name { align-self: flex-start; max-width: 100%; min-height: 40px; margin: -6px 0 -10px -8px; padding: 0 8px; display: inline-flex; align-items: center; gap: 6px;
@@ -66,7 +66,7 @@ export const styles = `${stageStyles}
 .ll-lights-groupchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .ll-lights-groupchip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer;
   background: var(--ll-raised); border: 1px solid var(--ll-line-strong); color: var(--ll-text); font-weight: 500; }
-.ll-lights-groupchip:hover { border-color: #50546a; }
+.ll-lights-groupchip:hover { background: var(--ll-raised-2); }
 .ll-lights-groupchip.is-open { border-color: var(--ll-accent); color: var(--ll-accent); }
 .ll-lights-groupchip small { font-family: var(--ll-mono); font-size: 12px; color: var(--ll-text-2); }
 .ll-lights-groupeditor { display: flex; flex-direction: column; gap: 12px; padding: 14px; margin-top: 4px; background: var(--ll-bg); border: 1px solid var(--ll-line-strong); border-radius: 12px; }
@@ -814,8 +814,8 @@ export function mount(root, ctx) {
   // ------------------------------------------------------------------- page
   page.append(
     h('header', { class: 'll-lights-head' },
-      h('h1', { class: 'll-h1' }, 'Show Limelight where the lights are'),
-      h('p', { class: 'll-muted' }, 'Choose the Home Assistant devices in your show, say what each one can do, and pin it on a photo of your room.')),
+      h('h1', { class: 'll-h1' }, 'Lights'),
+      h('p', { class: 'll-lead' }, 'Choose your lights, say what each one can do, and pin them on a photo of your room.')),
     h('div', { class: 'll-lights-cols' }, stageCard, lightsCard),
     h('div', { class: 'll-lights-below' }, groupsCard, legendCard));
 

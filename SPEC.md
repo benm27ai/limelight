@@ -124,7 +124,7 @@ A fixture can be covered by its own track and by group tracks. At any time the a
 ### 3.4 The TV (`show.screen`)
 
 - `player` is the TV's Chromecast-type media player (an LG TV's built-in cast works; an Apple TV refuses videos from Home Assistant). `videos` are files stored on Home Assistant like song files (5.7), with the label and length the browser read. `newScreen()` gives `{player: null, videos: [], waiting: null, intro: null, dark: true}`; `migrate` fills it in.
-- Waiting: `waiting` loops on the TV when asked (Screen tab, or the Remote page's Waiting screen button).
+- Waiting: `waiting` loops on the TV when asked (TV page, or Showtime's Waiting screen button).
 - Intro: on a start from the very beginning, `intro` plays once on the TV (its sound goes through the TV's speaker), and the song starts when it ends. A start from later in the show skips it.
 - Dark: with `dark`, the built-in black video loops on the TV from the start of the show (after the intro).
 - Reveal: a marker (usually a Reveal marker) with TV picks plays the answer video; the TV keeps looping it until something else is played or it is closed.
@@ -592,26 +592,33 @@ It turns amber and says "restart Home Assistant" when the newest known `ENGINE_V
 
 `tests/test_version.py` checks that `const.py`, `manifest.json` and `app/version.js` agree, and fails when engine files change without `ENGINE_VERSION` (and `tests/fixtures/engine_fingerprint.json`) moving to the new version.
 
-### 6.9 Screen tab (`views/screen.js`) and the Remote's TV buttons
+### 6.9 TV page (`views/screen.js`) and Showtime's TV buttons
 
-Screen tab (after Stage): pick the TV from the media players (not the show's speaker), with test buttons for black and closing; add videos (uploaded with `api.uploadAudio`, length read by a `<video>` element), each with Play on the TV and Remove (clearing it from waiting or intro); choose the waiting video (with Show it now), the intro video and Dark or Leave it during the show; and how to set up the reveal with a marker. All TV buttons call `api.callService('limelight', 'screen', {entity_id, video})`. The Remote page shows Waiting screen and TV video off buttons before and after a show when the show has a TV.
+TV page (after Lights): pick the TV from the media players (not the show's speaker), with test buttons for black and closing; then four steps side by side: the waiting video (with Show it now), the intro video, Dark or Leave it during the show, and the reveal (set with a marker on the Timeline); then the videos as thumbnails (uploaded with `api.uploadAudio`, length read by a `<video>` element), each with Play on the TV and Remove (clearing it from waiting or intro). All TV buttons call `api.callService('limelight', 'screen', {entity_id, video})`. Showtime shows Waiting screen and TV video off buttons before and after a show when the show has a TV.
 
 ### 6.6 Look and feel
 
-Dark studio. Colors are judged against black, so the interface stays dark and neutral and the only saturated colors are the show's own.
+A pro editing app with the ease of an Apple app (redesign, 0.7.0). A black frame holds a side rail and one rounded panel; inside it, cards and grouped lists like Apple's Settings. Colors are judged against black, so the interface stays neutral: white for the main button and the playhead, one soft lime accent for where you are and the sealed lock, and the show's own colors on the timeline.
 
 ```
---ll-bg: #0D0E13;        page
---ll-panel: #15171F;     cards
---ll-raised: #1C1F2A;    controls
---ll-line: #232634;      borders        --ll-line-strong: #3A3D4E;
---ll-text: #EEECF3;      --ll-text-2: #B4B2C2;      --ll-text-3: #9290A3;
---ll-accent: #FFB44A;    primary buttons, playhead, selection    --ll-on-accent: #1A1206;
---ll-ok: #5FD4A8;  --ll-warn: #FFC64A;  --ll-bad: #FF8B73;  --ll-sealed: #B79BFF;
---ll-font: 'DM Sans', system-ui, sans-serif;
---ll-display: 'Bricolage Grotesque', 'DM Sans', system-ui, sans-serif;
---ll-mono: 'DM Mono', ui-monospace, monospace;
-radius: 14px cards, 10px controls, 7px clips.  Controls are at least 40px tall, 44px on the remote.
+--ll-frame: #09090A;     outer frame, behind the rail and the panel
+--ll-bg: #161618;        the panel (page background)
+--ll-panel: #1F1F22;     cards, grouped lists, the Timeline's side panel
+--ll-raised: #2C2C30;    controls and secondary buttons     --ll-raised-2: #3A3A3F;
+--ll-line: #2C2C30;      separators     --ll-line-strong: #3A3A3F;
+--ll-text: #F5F5F7;      --ll-text-2: #AEAEB2;      --ll-text-3: #8E8E93;
+--ll-primary: #F5F5F7;   main buttons (white), playhead, selected clip    --ll-on-primary: #0B0B0C;
+--ll-accent: #E6F39C;    current step on the rail, switches, Start, sealed lock    --ll-on-accent: #0B0B0C;
+--ll-select: #5A5A5F;    the chosen segment of a segmented control
+--ll-ok: #7EE0A1;  --ll-warn: #FFC64A;  --ll-bad: #FF9F8F;  --ll-sealed: #E6F39C;
+--ll-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+--ll-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+--ll-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+radius: 20px the panel, 14px cards and groups, 10px controls, 9px clips.  Controls are at least 38px tall, 44px on Showtime.
 ```
 
-Headings use the display face at weight 700. Times and entity ids use the mono face. Layouts must work from 380 px wide (phone) to 1600 px: rows wrap, wide things scroll inside their own box, the page never scrolls sideways.
+Page titles are large (34px, weight 700) with a one-line grey lead under them. Section labels are small capitals above a card or group (`.ll-section-title`), with an optional grey note under it (`.ll-footnote`). Grouped rows (`.ll-group`, `.ll-group-row`) have a hairline between rows. Times use tabular figures; entity ids use the mono face. Layouts must work from 380 px wide (phone) to 1600 px: rows wrap, wide things scroll inside their own box, the page never scrolls sideways.
+
+Shell: a side rail of steps with an icon and a small capitals label each, in three groups split by a thin line: Shows; Music, Lights, TV; Draft, Timeline, Reveal; Rehearse, Showtime. The view ids are unchanged (`song`, `lights`, `screen`, `roughcut`, `studio`, `finale`, `rehearse`, `remote`). The current step has a lime tile. Under 700 px the rail runs across the top and scrolls sideways. The panel's top bar has the saved state (a cloud icon), the show name (click to rename), undo, redo and the version badge.
+
+Timeline (`studio`): on wide screens a side panel on the left shows the Looks library (the show's saved looks as picture tiles, with search; drag one onto a light, or click it to apply it to the selected clips) and the show colors. Selecting a clip or a marker swaps the library for that item's settings, with a Looks button to go back. On the right: the stage preview (with the moment, Show on the lights, and Reveal as Sealed / A / B floating on it), the transport bar (snap, play, time, section, bar and beat, zoom, health) and the timeline. Clips are soft solid pills in the light's color, dimmer when the light is dimmer, with the effect's icon and name; Reveal clips are always white with a lock, and Blackout clips near black. The selected clip has a white ring and white handles.

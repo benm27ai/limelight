@@ -9,72 +9,82 @@ import { callsForState } from '../core/live.js';
 import { VERSION, ENGINE_VERSION, versionNote } from './version.js';
 
 const FONTS_ID = 'limelight-fonts';
-const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@400;500&display=swap';
+const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap';
 const SESSION_KEY = 'limelight.session';
 const AUTOSAVE_MS = 1200;
 
-/** Views in tab order. Loaded on demand so one broken screen never stops the shell. */
+/** Views in rail order. Loaded on demand so one broken screen never stops the shell.
+ * gap: a thin line before the item, splitting the rail into Set up, Create and Show. */
 const VIEWS = [
-  { id: 'shows', label: 'Shows', load: () => import('./views/shows.js') },
-  { id: 'song', label: 'Song', load: () => import('./views/song.js') },
-  { id: 'lights', label: 'Stage', load: () => import('./views/lights.js') },
-  { id: 'screen', label: 'Screen', load: () => import('./views/screen.js') },
-  { id: 'roughcut', label: 'Rough cut', load: () => import('./views/roughcut.js') },
-  { id: 'studio', label: 'Edit', load: () => import('./views/studio.js') },
-  { id: 'finale', label: 'Finale', load: () => import('./views/finale.js') },
-  { id: 'rehearse', label: 'Rehearse', load: () => import('./views/rehearse.js') },
-  { id: 'remote', label: 'Remote', load: () => import('./views/remote.js') },
+  { id: 'shows', label: 'Shows', icon: 'shows', load: () => import('./views/shows.js') },
+  { id: 'song', label: 'Music', icon: 'music', gap: true, load: () => import('./views/song.js') },
+  { id: 'lights', label: 'Lights', icon: 'bulb', load: () => import('./views/lights.js') },
+  { id: 'screen', label: 'TV', icon: 'tv', load: () => import('./views/screen.js') },
+  { id: 'roughcut', label: 'Draft', icon: 'sparkles', gap: true, load: () => import('./views/roughcut.js') },
+  { id: 'studio', label: 'Timeline', icon: 'timeline', load: () => import('./views/studio.js') },
+  { id: 'finale', label: 'Reveal', icon: 'lock', load: () => import('./views/finale.js') },
+  { id: 'rehearse', label: 'Rehearse', icon: 'repeat', gap: true, load: () => import('./views/rehearse.js') },
+  { id: 'remote', label: 'Showtime', icon: 'phone', load: () => import('./views/remote.js') },
 ];
 const VIEW_IDS = new Set(VIEWS.map((v) => v.id));
 
 const shellStyles = `
-.ll-app { height: 100%; display: flex; flex-direction: column; container-type: inline-size; container-name: llapp; min-width: 0; overflow: hidden; }
-.ll-top { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 14px; min-height: 56px; border-bottom: 1px solid var(--ll-line); background: var(--ll-bg); }
-.ll-brand { display: inline-flex; align-items: center; gap: 9px; font-family: var(--ll-display); font-weight: 700; font-size: 19px; letter-spacing: -.01em; flex: none; }
-.ll-brand-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--ll-accent); box-shadow: 0 0 14px 3px rgba(255,180,74,.55); }
-.ll-showbar { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-.ll-sep { width: 1px; height: 22px; background: var(--ll-line-strong); margin: 0 4px; flex: none; }
+.ll-app { height: 100%; container-type: inline-size; container-name: llapp; min-width: 0; overflow: hidden; background: var(--ll-frame); }
+.ll-frame { height: 100%; display: flex; gap: 10px; padding: 10px; min-width: 0; }
+.ll-rail { flex: none; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 2px 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.ll-rail::-webkit-scrollbar { display: none; }
+.ll-logo { flex: none; width: 72px; height: 58px; display: grid; place-items: center; }
+.ll-logo-dot { width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 36% 34%, #FBFFE6, #E6F39C 48%, #A9BE45); box-shadow: 0 0 22px rgba(230,243,156,.35); }
+.ll-tab { flex: none; width: 72px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 2px 0 6px; border: none; border-radius: 12px; background: transparent; color: var(--ll-text-3); font-size: 9.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ll-tab-tile { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; color: #C7C7CC; transition: background .12s, color .12s; }
+.ll-tab:hover .ll-tab-tile { background: var(--ll-bg); color: var(--ll-text); }
+.ll-tab[aria-selected="true"] { color: var(--ll-text); }
+.ll-tab[aria-selected="true"] .ll-tab-tile { background: var(--ll-accent); color: var(--ll-on-accent); }
+.ll-tab:focus-visible { outline: none; }
+.ll-tab:focus-visible .ll-tab-tile { outline: 2px solid var(--ll-accent); outline-offset: 2px; }
+.ll-rail-gap { flex: none; width: 36px; height: 1px; margin: 6px 0; background: #26262A; }
+.ll-panelwrap { flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: var(--ll-radius-panel); background: var(--ll-bg); overflow: hidden; position: relative; }
+.ll-top { flex: none; display: flex; align-items: center; gap: 6px; min-height: 58px; padding: 10px 14px 4px 16px; }
+.ll-showbar { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.ll-save { flex: none; display: inline-flex; align-items: center; color: var(--ll-text-3); }
+.ll-save[data-state="saving"] { color: var(--ll-accent); }
+.ll-save[data-state="dirty"] { color: var(--ll-warn); }
+.ll-save-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ll-namewrap { min-width: 0; flex: 0 1 auto; display: flex; }
-.ll-name { min-width: 0; max-width: 100%; min-height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; cursor: text; font-family: var(--ll-display); font-weight: 600; font-size: 17px; color: var(--ll-text); }
-.ll-name:hover { border-color: var(--ll-line-strong); background: var(--ll-panel); }
+.ll-name { min-width: 0; max-width: 100%; min-height: 38px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border: none; border-radius: 9px; background: transparent; cursor: text; font-family: var(--ll-display); font-weight: 600; font-size: 19px; letter-spacing: -.02em; color: var(--ll-text); }
+.ll-name:hover { background: var(--ll-panel); }
 .ll-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ll-name-input { min-width: 140px; max-width: 320px; font-family: var(--ll-display); font-weight: 600; font-size: 17px; }
-.ll-save { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ll-text-3); white-space: nowrap; margin-left: auto; padding-right: 4px; }
-.ll-save::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ll-ok); }
-.ll-save[data-state="saving"]::before { background: var(--ll-accent); }
-.ll-save[data-state="dirty"]::before { background: var(--ll-warn); }
-.ll-hist { display: flex; gap: 2px; flex: none; }
-.ll-version { flex: none; margin-left: auto; padding: 3px 9px; border: 1px solid var(--ll-line); border-radius: 999px; font-family: var(--ll-mono); font-size: 12px; color: var(--ll-text-3); white-space: nowrap; cursor: default; }
-.ll-version.is-warn { color: var(--ll-warn); border-color: rgba(255,198,74,.5); }
-.ll-tabs { flex: none; display: flex; gap: 4px; padding: 6px 14px; overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--ll-line); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.ll-tabs::-webkit-scrollbar { display: none; }
-.ll-tab { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ll-text-2); font-weight: 500; cursor: pointer; white-space: nowrap; transition: background .12s, color .12s; position: relative; }
-.ll-tab:hover { background: var(--ll-panel); color: var(--ll-text); }
-.ll-tab[aria-selected="true"] { background: var(--ll-raised); color: var(--ll-accent); border-color: var(--ll-line-strong); font-weight: 700; }
-.ll-tab--remote { margin-left: auto; }
+.ll-hist { display: flex; gap: 2px; flex: none; margin-left: auto; }
+.ll-version { flex: none; margin-left: 6px; padding: 3px 9px; border-radius: 999px; background: var(--ll-panel); font-family: var(--ll-mono); font-size: 11.5px; color: var(--ll-text-3); white-space: nowrap; cursor: default; }
+.ll-version.is-warn { color: var(--ll-warn); background: rgba(255,198,74,.12); }
+.ll-top:not(.is-open) .ll-version { margin-left: auto; }
 .ll-view { flex: 1; min-height: 0; overflow: auto; position: relative; }
 .ll-viewroot { height: 100%; min-width: 0; }
 .ll-toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 1000; width: min(92vw, 460px); pointer-events: none; }
-.ll-toast { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 11px 14px; border-radius: 12px; background: var(--ll-raised); border: 1px solid var(--ll-line-strong); color: var(--ll-text); font-size: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.5); animation: ll-toast-in .18s ease-out; transition: opacity .3s, transform .3s; pointer-events: auto; }
+.ll-toast { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 12px 14px; border-radius: 14px; background: #2C2C30; color: var(--ll-text); font-size: 14px; box-shadow: 0 12px 36px rgba(0,0,0,.55); animation: ll-toast-in .18s ease-out; transition: opacity .3s, transform .3s; pointer-events: auto; }
 .ll-toast.is-leaving { opacity: 0; transform: translateY(6px); }
-.ll-toast--ok { border-color: rgba(95,212,168,.5); } .ll-toast--ok > .ll-icon { color: var(--ll-ok); }
-.ll-toast--warn { border-color: rgba(255,198,74,.5); } .ll-toast--warn > .ll-icon { color: var(--ll-warn); }
-.ll-toast--error { border-color: rgba(255,139,115,.55); } .ll-toast--error > .ll-icon { color: var(--ll-bad); }
+.ll-toast--ok > .ll-icon { color: var(--ll-ok); }
+.ll-toast--warn > .ll-icon { color: var(--ll-warn); }
+.ll-toast--error > .ll-icon { color: var(--ll-bad); }
 .ll-toast--info > .ll-icon { color: var(--ll-text-2); }
 @keyframes ll-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.ll-modal-back { position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(5,6,9,.7); }
-.ll-modal { width: min(100%, 420px); background: var(--ll-panel); border: 1px solid var(--ll-line-strong); border-radius: var(--ll-radius); padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
-.ll-modal p { color: var(--ll-text); margin-bottom: 20px; }
+.ll-modal-back { position: fixed; inset: 0; z-index: 1100; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.ll-modal { width: min(100%, 420px); background: var(--ll-panel); border-radius: 18px; padding: 22px; box-shadow: 0 24px 70px rgba(0,0,0,.6); }
+.ll-modal p { color: var(--ll-text); margin-bottom: 20px; font-size: 15px; }
 .ll-modal-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
-@container llapp (max-width: 640px) {
-  .ll-top { padding: 6px 10px; gap: 6px; }
-  .ll-tabs { padding: 6px 10px; }
-  .ll-top.is-open .ll-brand-text { display: none; }
-  .ll-save-text { display: none; }
+@container llapp (max-width: 700px) {
+  .ll-frame { flex-direction: column; padding: 0; gap: 0; }
+  .ll-rail { width: auto; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 6px 8px 4px; gap: 0; }
+  .ll-logo { display: none; }
+  .ll-tab { width: 64px; }
+  .ll-tab-tile { width: 42px; height: 38px; border-radius: 12px; }
+  .ll-rail-gap { width: 1px; height: 32px; margin: 0 4px 14px; align-self: center; }
+  .ll-panelwrap { border-radius: 0; }
+  .ll-top { padding: 6px 10px 2px; min-height: 50px; }
   .ll-version-extra { display: none; }
   .ll-version { padding: 2px 7px; font-size: 11px; }
-  .ll-name { padding: 0 6px; font-size: 16px; }
-  .ll-sep { display: none; }
+  .ll-name { padding: 0 6px; font-size: 17px; }
 }
 @container llapp (max-width: 420px) {
   .ll-name-input { min-width: 100px; }
@@ -134,14 +144,9 @@ export function mountApp(root, { api, serverVersion = null }) {
   const baseStyleEl = h('style', null, baseStyles + shellStyles);
   root.appendChild(baseStyleEl);
 
-  const brand = h('div', { class: 'll-brand' }, h('span', { class: 'll-brand-dot' }), h('span', { class: 'll-brand-text' }, 'Limelight'));
-  const backBtn = h('button', {
-    type: 'button', class: 'll-btn ll-btn--ghost ll-btn--icon', title: 'Back to your shows',
-    attrs: { 'aria-label': 'Back to your shows' }, onClick: () => closeShow(),
-  }, icon('chevronLeft', 20));
   const nameWrap = h('div', { class: 'll-namewrap' });
   const saveText = h('span', { class: 'll-save-text' }, 'Saved');
-  const saveEl = h('div', { class: 'll-save', role: 'status', attrs: { 'aria-live': 'polite' } }, saveText);
+  const saveEl = h('div', { class: 'll-save', role: 'status', title: 'Saved', attrs: { 'aria-live': 'polite' } }, icon('cloud', 22), saveText);
   const undoBtn = h('button', {
     type: 'button', class: 'll-btn ll-btn--ghost ll-btn--icon', title: 'Undo', attrs: { 'aria-label': 'Undo' },
     onClick: () => store.undo(),
@@ -150,7 +155,7 @@ export function mountApp(root, { api, serverVersion = null }) {
     type: 'button', class: 'll-btn ll-btn--ghost ll-btn--icon', title: 'Redo', attrs: { 'aria-label': 'Redo' },
     onClick: () => store.redo(),
   }, icon('redo'));
-  const showBar = h('div', { class: 'll-showbar', hidden: true }, backBtn, nameWrap, saveEl, h('div', { class: 'll-hist' }, undoBtn, redoBtn));
+  const showBar = h('div', { class: 'll-showbar', hidden: true }, saveEl, nameWrap, h('div', { class: 'll-hist' }, undoBtn, redoBtn));
   const versionEl = h('div', { class: 'll-version' });
   const pageBuild = { version: VERSION, engine: ENGINE_VERSION };
   function showVersion(installed) {
@@ -162,23 +167,25 @@ export function mountApp(root, { api, serverVersion = null }) {
     if (note.extra) versionEl.append(h('span', { class: 'll-version-extra' }, ` · ${note.extra}`));
   }
   showVersion(null);
-  const topEl = h('header', { class: 'll-top' }, brand, h('span', { class: 'll-sep' }), showBar, versionEl);
+  const topEl = h('header', { class: 'll-top' }, showBar, versionEl);
 
   const tabButtons = new Map();
-  const tabsEl = h('nav', { class: 'll-tabs', role: 'tablist', hidden: true, attrs: { 'aria-label': 'Steps' } });
+  const tabsEl = h('nav', { class: 'll-rail', role: 'tablist', attrs: { 'aria-label': 'Steps', 'aria-orientation': 'vertical' } },
+    h('div', { class: 'll-logo', title: 'Limelight' }, h('span', { class: 'll-logo-dot', attrs: { role: 'img', 'aria-label': 'Limelight' } })));
   for (const v of VIEWS) {
-    if (v.id === 'shows') continue;
+    if (v.gap) tabsEl.appendChild(h('span', { class: 'll-rail-gap', dataset: { gap: v.id }, attrs: { 'aria-hidden': 'true' } }));
     const btn = h('button', {
-      type: 'button', role: 'tab', class: `ll-tab${v.id === 'remote' ? ' ll-tab--remote' : ''}`,
-      dataset: { view: v.id }, onClick: () => ctx.navigate(v.id),
-    }, v.id === 'remote' ? icon('bolt', 16) : null, v.label);
+      type: 'button', role: 'tab', class: 'll-tab', title: v.id === 'shows' ? 'All your shows' : v.label,
+      dataset: { view: v.id }, onClick: () => (v.id === 'shows' ? closeShow() : ctx.navigate(v.id)),
+    }, h('span', { class: 'll-tab-tile' }, icon(v.icon, 21)), h('span', { class: 'll-tab-label' }, v.label));
     tabButtons.set(v.id, btn);
     tabsEl.appendChild(btn);
   }
 
   const viewEl = h('main', { class: 'll-view' });
   const toastsEl = h('div', { class: 'll-toasts', attrs: { 'aria-live': 'polite' } });
-  const appEl = h('div', { class: 'll-app' }, topEl, tabsEl, viewEl, toastsEl);
+  const panelEl = h('div', { class: 'll-panelwrap' }, topEl, viewEl);
+  const appEl = h('div', { class: 'll-app' }, h('div', { class: 'll-frame' }, tabsEl, panelEl), toastsEl);
   root.appendChild(appEl);
 
   // ---------------------------------------------------------------- toast
@@ -436,8 +443,9 @@ export function mountApp(root, { api, serverVersion = null }) {
     const st = store.get();
     const open = !!st.show;
     showBar.hidden = !open;
-    tabsEl.hidden = !open;
     topEl.classList.toggle('is-open', open);
+    for (const [id, btn] of tabButtons) if (id !== 'shows') btn.hidden = !open;
+    for (const gap of tabsEl.querySelectorAll('.ll-rail-gap')) gap.hidden = !open;
     if (open) {
       if (renderedShowId !== st.show.id || renderedName !== st.show.name) {
         renderedShowId = st.show.id;
@@ -447,29 +455,33 @@ export function mountApp(root, { api, serverVersion = null }) {
       const state = st.saving ? 'saving' : st.dirty ? 'dirty' : 'saved';
       saveEl.dataset.state = state;
       saveText.textContent = state === 'saving' ? 'Saving' : state === 'dirty' ? 'Unsaved changes' : 'Saved';
+      saveEl.title = saveText.textContent;
       undoBtn.disabled = !store.canUndo();
       redoBtn.disabled = !store.canRedo();
-      for (const [id, btn] of tabButtons) {
-        const on = id === st.route.view;
-        btn.setAttribute('aria-selected', String(on));
-        btn.tabIndex = on ? 0 : -1;
-        if (on) {
-          // keep the active tab in sight on narrow screens, without scrolling the page
-          const left = btn.offsetLeft - tabsEl.clientWidth / 2 + btn.offsetWidth / 2;
-          tabsEl.scrollLeft = Math.max(0, left);
-        }
-      }
     } else {
       renderedShowId = null;
       renderedName = null;
     }
+    const current = open ? st.route.view : 'shows';
+    for (const [id, btn] of tabButtons) {
+      const on = id === current;
+      btn.setAttribute('aria-selected', String(on));
+      btn.tabIndex = on ? 0 : -1;
+      if (on && tabsEl.scrollWidth > tabsEl.clientWidth) {
+        // keep the active step in sight when the rail runs across a narrow screen
+        const left = btn.offsetLeft - tabsEl.clientWidth / 2 + btn.offsetWidth / 2;
+        tabsEl.scrollLeft = Math.max(0, left);
+      }
+    }
   }
   disposers.push(store.subscribe(syncShell, ['show', 'route', 'dirty', 'saving', 'savedAt']));
   tabsEl.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    const ids = [...tabButtons.keys()];
+    const dir = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    if (!dir || !store.get().show) return;
+    e.preventDefault();
+    const ids = [...tabButtons.keys()].filter((id) => id !== 'shows');
     const i = ids.indexOf(store.get().route.view);
-    const next = ids[(i + (e.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length];
+    const next = ids[(i + dir + ids.length) % ids.length];
     ctx.navigate(next);
     requestAnimationFrame(() => tabButtons.get(next)?.focus());
   });

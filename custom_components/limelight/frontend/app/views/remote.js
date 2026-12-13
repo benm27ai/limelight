@@ -1,57 +1,59 @@
-// Remote: the showtime control. Built for one hand on a phone, fine on a desktop too.
+// Showtime (was Remote): the show control. Built for one hand on a phone, fine on a desktop too.
 
 import { h, icon, clear, segmented } from '../ui.js';
 import { entitiesOf, showEntities, showDuration, hasReveal, validateShow } from '../../core/model.js';
 import { fmtClock } from '../../core/time.js';
 
-export const meta = { id: 'remote', title: 'Remote' };
+export const meta = { id: 'remote', title: 'Showtime' };
 
 export const styles = `
 .ll-remote { min-height: 100%; display: flex; justify-content: center; padding: 18px 14px 44px; }
 .ll-remote-col { width: 100%; max-width: 440px; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
 .ll-remote-head { display: flex; flex-direction: column; gap: 4px; }
-.ll-remote-title { font-family: var(--ll-display); font-weight: 700; font-size: 30px; line-height: 1.1; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.ll-remote-sub { color: var(--ll-text-2); font-size: 16px; overflow-wrap: anywhere; }
+.ll-remote-title { font-family: var(--ll-display); font-weight: 700; font-size: 32px; line-height: 1.15; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.ll-remote-sub { color: var(--ll-text-3); font-size: 15px; overflow-wrap: anywhere; }
 .ll-remote-modes .ll-seg { display: flex; width: 100%; }
-.ll-remote-modes .ll-seg-btn { flex: 1 1 0; min-height: 56px; font-size: 16px; white-space: normal; }
-.ll-remote-ready { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.ll-remote-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; border-radius: 12px; background: var(--ll-panel); border: 1px solid var(--ll-line); font-size: 16px; }
+.ll-remote-modes .ll-seg { padding: 3px; border-radius: 12px; }
+.ll-remote-modes .ll-seg-btn { flex: 1 1 0; min-height: 44px; font-size: 15px; white-space: normal; border-radius: 10px; }
+.ll-remote-ready { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; border-radius: 14px; background: var(--ll-panel); overflow: hidden; }
+.ll-remote-row { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 8px 16px; background: transparent; font-size: 15px; }
+.ll-remote-row + .ll-remote-row { box-shadow: inset 0 1px 0 var(--ll-line); }
 .ll-remote-row > span { min-width: 0; overflow-wrap: anywhere; }
 .ll-remote-row.is-ok > .ll-icon { color: var(--ll-ok); }
-.ll-remote-row.is-bad { border-color: rgba(255,198,74,.4); background: rgba(255,198,74,.06); }
+.ll-remote-row.is-bad { background: rgba(255,198,74,.08); }
 .ll-remote-row.is-bad > .ll-icon { color: var(--ll-warn); }
 .ll-remote-stage { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 6px 0; }
 .ll-remote-start { width: 210px; height: 210px; border-radius: 50%; border: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-  background: radial-gradient(circle at 50% 35%, #FFC570, var(--ll-accent) 70%); color: var(--ll-on-accent);
-  font-family: var(--ll-display); font-weight: 700; font-size: 25px; line-height: 1.1; text-align: center; padding: 0 28px;
-  box-shadow: 0 0 0 8px rgba(255,180,74,.14), 0 0 46px 6px rgba(255,180,74,.3); -webkit-tap-highlight-color: transparent; transition: transform .08s, box-shadow .15s; }
-.ll-remote-start:hover { box-shadow: 0 0 0 8px rgba(255,180,74,.22), 0 0 56px 10px rgba(255,180,74,.38); }
+  background: var(--ll-accent); color: var(--ll-on-accent);
+  font-family: var(--ll-display); font-weight: 700; font-size: 18px; line-height: 1.15; letter-spacing: -.01em; text-align: center; padding: 0 28px;
+  box-shadow: 0 0 0 12px rgba(230,243,156,.1), 0 0 70px rgba(230,243,156,.28); -webkit-tap-highlight-color: transparent; transition: transform .08s, box-shadow .15s; }
+.ll-remote-start:hover { box-shadow: 0 0 0 12px rgba(230,243,156,.16), 0 0 80px rgba(230,243,156,.36); }
 .ll-remote-start:active { transform: scale(.97); }
 .ll-remote-start[disabled] { opacity: .4; cursor: not-allowed; box-shadow: none; transform: none; }
 .ll-remote-ring { position: relative; width: 200px; height: 200px; }
 .ll-remote-ring svg { width: 100%; height: 100%; display: block; transform: rotate(-90deg); }
-.ll-remote-ring-bg { fill: none; stroke: var(--ll-line-strong); stroke-width: 10; }
-.ll-remote-ring-fg { fill: none; stroke: var(--ll-accent); stroke-width: 10; stroke-linecap: round; }
+.ll-remote-ring-bg { fill: none; stroke: var(--ll-raised); stroke-width: 8; }
+.ll-remote-ring-fg { fill: none; stroke: var(--ll-accent); stroke-width: 8; stroke-linecap: round; }
 .ll-remote-ring-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 0 30px; }
-.ll-remote-clock { font-family: var(--ll-mono); font-feature-settings: 'tnum'; font-size: 32px; font-weight: 500; line-height: 1; }
-.ll-remote-clock small { display: block; margin-top: 6px; font-size: 15px; color: var(--ll-text-2); }
-.ll-remote-state { font-family: var(--ll-display); font-weight: 700; font-size: 18px; margin-top: 6px; }
+.ll-remote-clock { font-family: var(--ll-display); font-variant-numeric: tabular-nums; font-size: 40px; font-weight: 600; letter-spacing: -.03em; line-height: 1; }
+.ll-remote-clock small { display: block; margin-top: 6px; font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--ll-text-3); }
+.ll-remote-state { font-family: var(--ll-display); font-weight: 600; font-size: 19px; letter-spacing: -.01em; margin-top: 6px; }
 .ll-remote-lock { color: var(--ll-text-2); font-size: 14px; line-height: 1.3; }
 .ll-remote-msg { color: var(--ll-text-2); font-size: 14px; text-align: center; }
-.ll-remote .ll-btn { min-height: 56px; font-size: 17px; border-radius: 14px; padding: 0 18px; white-space: normal; text-align: center; }
+.ll-remote .ll-btn { min-height: 52px; font-size: 15.5px; border-radius: 14px; padding: 0 18px; white-space: normal; text-align: center; }
 .ll-remote-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
 .ll-remote-nudge { width: 100%; display: flex; flex-direction: column; gap: 8px; }
 .ll-remote-nudge-val { text-align: center; color: var(--ll-text-2); font-size: 15px; }
-.ll-remote-nudge-val b { font-family: var(--ll-mono); font-weight: 500; color: var(--ll-text); }
-.ll-remote-reveal { position: relative; overflow: hidden; width: 100%; min-height: 68px; border-radius: 14px; border: 2px solid var(--ll-sealed); background: transparent; color: var(--ll-sealed); cursor: pointer;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-weight: 700; font-size: 19px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-.ll-remote-reveal-fill { position: absolute; inset: 0; background: rgba(183,155,255,.4); transform: scaleX(0); transform-origin: left center; pointer-events: none; }
+.ll-remote-nudge-val b { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ll-text); }
+.ll-remote-reveal { position: relative; overflow: hidden; width: 100%; min-height: 60px; border-radius: 14px; border: none; background: var(--ll-primary); color: var(--ll-on-primary); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-weight: 600; font-size: 17px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.ll-remote-reveal-fill { position: absolute; inset: 0; background: var(--ll-accent); transform: scaleX(0); transform-origin: left center; pointer-events: none; }
 .ll-remote-reveal > span { position: relative; display: inline-flex; align-items: center; gap: 8px; }
-.ll-remote-reveal small { font-weight: 500; font-size: 13.5px; color: var(--ll-text-2); }
-.ll-remote-reveal:hover { background: rgba(183,155,255,.08); }
+.ll-remote-reveal small { font-weight: 400; font-size: 13px; color: #48484D; }
+.ll-remote-reveal:hover { background: #FFFFFF; }
 .ll-remote-over { width: 100%; display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
 .ll-remote-foot { color: var(--ll-text-3); font-size: 14px; text-align: center; }
-.ll-remote-count { position: fixed; inset: 0; z-index: 1050; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; width: 100%; border: 0; border-radius: 0; background: rgba(8,9,13,.98); color: var(--ll-text); cursor: pointer; }
+.ll-remote-count { position: fixed; inset: 0; z-index: 1050; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; width: 100%; border: 0; border-radius: 0; background: rgba(0,0,0,.97); color: var(--ll-text); cursor: pointer; }
 .ll-remote-count-n { font-family: var(--ll-display); font-weight: 700; font-size: min(46vw, 220px); line-height: 1; color: var(--ll-accent); }
 .ll-remote-count-hint { color: var(--ll-text-2); font-size: 17px; }
 `;
@@ -139,7 +141,7 @@ export function mount(root, ctx) {
     const rows = [];
     // speaker
     const sp = show.speaker ? states[show.speaker] : null;
-    if (!show.speaker) rows.push({ ok: false, text: 'Pick a speaker on the Song tab.' });
+    if (!show.speaker) rows.push({ ok: false, text: 'Pick a speaker on the Music page.' });
     else if (!sp || sp.state === 'unavailable') rows.push({ ok: false, text: `${sp?.attributes?.friendly_name || show.speaker} is not answering.` });
     else rows.push({ ok: true, text: `${sp.attributes?.friendly_name || show.speaker} is ready.` });
     // lights
@@ -413,10 +415,11 @@ export function mount(root, ctx) {
     stageEl.appendChild(h('button', {
       type: 'button', class: 'll-remote-start', disabled: starting || errs.length > 0, onClick: onStart,
     }, icon('play', 44), 'Start the show'));
-    stageEl.appendChild(tvButtons());
+    const tv = tvButtons();
+    if (tv) stageEl.appendChild(tv);
   }
 
-  /** The TV (Screen tab): show the waiting loop, or close the video. Empty if there is no TV. */
+  /** The TV (TV page): show the waiting loop, or close the video. Empty if there is no TV. */
   function tvButtons() {
     const sc = showNow()?.screen;
     if (!sc || !sc.player) return null;

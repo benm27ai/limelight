@@ -5,11 +5,11 @@ import { targetName, showDuration, REVEAL } from '../../core/model.js';
 import { fmtTime } from '../../core/time.js';
 import * as render from '../../core/render.js';
 
-export const meta = { id: 'finale', title: 'Finale' };
+export const meta = { id: 'finale', title: 'Reveal' };
 
 export const styles = `
 .ll-finale { max-width: 1100px; }
-.ll-finale-head { margin-bottom: 20px; display: flex; flex-direction: column; gap: 6px; }
+.ll-finale-head { margin-bottom: 24px; display: flex; flex-direction: column; gap: 0; }
 .ll-finale-head p { max-width: 62ch; }
 .ll-finale-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @container llapp (min-width: 860px) { .ll-finale-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
@@ -32,7 +32,7 @@ export const styles = `
 .ll-finale-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .ll-finale-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .ll-finale-list .ll-finale-what { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
-.ll-finale-stage { min-height: 240px; border-radius: 12px; overflow: hidden; background: #08090d; }
+.ll-finale-stage { min-height: 240px; border-radius: 14px; overflow: hidden; background: #0B0A0E; }
 .ll-finale-stage-ph { min-height: 240px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; color: var(--ll-text-3); font-size: 13px; border: 1px dashed var(--ll-line-strong); border-radius: 12px; }
 .ll-finale-cap { display: flex; align-items: center; gap: 10px; color: var(--ll-text-2); font-size: 14px; }
 .ll-finale-faq { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
@@ -76,8 +76,8 @@ export function mount(root, ctx) {
   const page = h('div', { class: 'll-page ll-finale' });
   root.appendChild(page);
   page.appendChild(h('div', { class: 'll-finale-head' },
-    h('h1', { class: 'll-h1' }, 'Seal the answer'),
-    h('p', { class: 'll-muted' }, 'The finale color stays hidden from everyone, you included, until the song gets there.')));
+    h('h1', { class: 'll-h1' }, 'Reveal'),
+    h('p', { class: 'll-lead' }, 'Seal the answer so nobody sees it, not even you, until the tree lights up.')));
 
   const leftCol = h('div', { class: 'll-finale-col' });
   const rightCol = h('div', { class: 'll-finale-col' });
@@ -292,7 +292,7 @@ export function mount(root, ctx) {
   const stageBox = h('div', { class: 'll-finale-stage' });
   const captionEl = h('div', { class: 'll-finale-cap', attrs: { 'aria-live': 'polite' } });
   rightCol.appendChild(h('section', { class: 'll-card ll-finale-card', attrs: { 'aria-label': 'Finale preview' } },
-    h('h2', { class: 'll-h2' }, 'Finale preview'),
+    h('h2', { class: 'll-h2' }, 'Preview'),
     previewSegBox, stageBox, captionEl));
 
   let segKey = '';
@@ -375,9 +375,9 @@ export function mount(root, ctx) {
     const list = revealClips(show);
     if (!list.length) {
       whereBody.appendChild(h('div', { class: 'll-note ll-note--warn' }, icon('alert'),
-        'Your timeline has no reveal yet. Add a Reveal clip on the Edit tab, or start from the rough cut.'));
+        'Your timeline has no reveal yet. Add a Reveal clip on the Timeline, or start from a Draft.'));
       whereBody.appendChild(h('div', null,
-        h('button', { type: 'button', class: 'll-btn', onClick: () => ctx.navigate('roughcut') }, 'Open the Rough cut tab')));
+        h('button', { type: 'button', class: 'll-btn', onClick: () => ctx.navigate('roughcut') }, 'Open Draft')));
       return;
     }
     whereBody.appendChild(h('ul', { class: 'll-finale-list' }, list.map(({ clip, track }) => {
